@@ -6,6 +6,19 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
+## 2026.10.31.0 (2026103100)
+
+### Cambiado
+- **Atrás vuelve a la app que mandó el PDF**: si el PDF se abrió desde otra app («Abrir con», el
+  gestor de archivos, el correo…), el botón de atrás, en la biblioteca o en el lector, cierra PDF
+  Reader y vuelve a esa app en lugar de mandar toda su tarea al fondo y dejar ver el escritorio.
+
+### Pruebas
+- Dos pruebas nuevas del botón de atrás cuando el PDF lo mandó otra app.
+
+*English:* Back now returns to the app that sent the PDF (Open with, file manager, mail…) instead of
+sending its whole task to the background.
+
 ## 2026.10.11.0 (2026101100)
 
 ### Añadido

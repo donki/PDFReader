@@ -57,6 +57,12 @@ public static class AppPlatform
     public static Func<bool> MoveTaskToBack { get; set; } = () => false;
 
     /// <summary>
+    /// Si el PDF llego desde otra app ("Abrir con"), cierra la actividad para que atras vuelva a
+    /// esa app y devuelve true; si no, false. Lo pone MainActivity en Android.
+    /// </summary>
+    public static Func<bool> ReturnToCaller { get; set; } = () => false;
+
+    /// <summary>
     /// Abre el selector del sistema con las apps de correo (para, asunto, cuerpo, titulo del
     /// selector). Lo pone MainActivity en Android; si devuelve false se usa el correo de MAUI.
     /// </summary>

@@ -622,7 +622,7 @@ public partial class ReaderPage : ContentPage
 
     /// <summary>
     /// Atras en el lector (Mobile 7): con el buscador abierto, primero lo cierra; si no, vuelve a la
-    /// biblioteca (lo desapila la NavigationPage).
+    /// biblioteca (lo desapila la NavigationPage). Si el PDF lo mando otra app, vuelve a ella.
     /// </summary>
     protected override bool OnBackButtonPressed()
     {
@@ -631,7 +631,7 @@ public partial class ReaderPage : ContentPage
             OnCloseSearchClicked(this, EventArgs.Empty);
             return true;
         }
-        return base.OnBackButtonPressed();
+        return AppPlatform.ReturnToCaller() || base.OnBackButtonPressed();
     }
 
     private void OnSearchClicked(object? sender, EventArgs e)

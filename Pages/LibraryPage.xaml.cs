@@ -352,7 +352,7 @@ public partial class LibraryPage : ContentPage
     /// </summary>
     protected override bool OnBackButtonPressed()
     {
-        return AppPlatform.MoveTaskToBack() || base.OnBackButtonPressed();
+        return AppPlatform.ReturnToCaller() || AppPlatform.MoveTaskToBack() || base.OnBackButtonPressed();
     }
 
     private async void OnAboutClicked(object? sender, EventArgs e) =>

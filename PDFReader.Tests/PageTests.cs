@@ -292,6 +292,17 @@ public sealed class LibraryPageTests : IDisposable
     }
 
     [Fact]
+    public void Back_ReturnsToTheCallingApp_WhenThePdfCameFromIt()
+    {
+        var (page, _) = Open();
+        _h.ReturnToCallerResult = true;
+
+        Assert.True(page.SendBackButtonPressed());
+        Assert.Equal(1, _h.ReturnedToCaller);
+        Assert.Equal(0, _h.MovedToBack);   // no manda al fondo la tarea de la otra app
+    }
+
+    [Fact]
     public async Task AboutButton_OpensAbout()
     {
         var (page, nav) = Open();
@@ -506,6 +517,16 @@ public sealed class ReaderPageTests : IDisposable
         await Eventually.TrueAsync(() => !Ui.Field<VisualElement>(reader, "SearchBar").IsVisible);
         await RenderedAsync(reader, () => _h.Pdf.Document.Rendered[^1].Highlights.Count == 0);
         Assert.Equal(string.Empty, Ui.Field<Entry>(reader, "SearchEntry").Text);
+    }
+
+    [Fact]
+    public async Task Back_InTheReader_ReturnsToTheCallingApp_WhenThePdfCameFromIt()
+    {
+        var (reader, _) = await OpenAsync();
+        _h.ReturnToCallerResult = true;
+
+        Assert.True(reader.SendBackButtonPressed());
+        Assert.Equal(1, _h.ReturnedToCaller);
     }
 
     [Fact]
@@ -854,6 +875,7 @@ public sealed class AppStartupTests : IDisposable
     public async Task Defaults_HideNothing_AndHaveNoChooser()
     {
         Assert.False(AppPlatformDefaults.MoveTaskToBack());
+        Assert.False(AppPlatformDefaults.ReturnToCaller());
         Assert.False(AppPlatformDefaults.StartEmailChooser("a", "b", "c", "d"));
 
         // El aviso, la pregunta y el fundido por defecto son los del dialogo moderno y MAUI: sin

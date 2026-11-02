@@ -39,10 +39,16 @@ namespace PDFReader;
     DataPathPatterns = [".*\\\\.pdf", ".*\\\\.PDF"])]
 public class MainActivity : MauiAppCompatActivity
 {
+    // True mientras se ve un PDF que mando otra app: atras tiene que volver a ella. Con
+    // MoveTaskToBack, si la actividad vive en la tarea de esa app, se iria al fondo la tarea
+    // entera y se veria el escritorio.
+    private bool _openedByAnotherApp;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         AppPlatform.MoveTaskToBack = () => MoveTaskToBack(true);
+        AppPlatform.ReturnToCaller = ReturnToCaller;
         AppPlatform.StartEmailChooser = StartEmailChooser;
         ApplySystemBarInsets();
         HandleIncomingPdf(Intent);
@@ -85,12 +91,23 @@ public class MainActivity : MauiAppCompatActivity
         HandleIncomingPdf(intent);
     }
 
+    private bool ReturnToCaller()
+    {
+        if (!_openedByAnotherApp)
+            return false;
+        _openedByAnotherApp = false;
+        Finish();
+        return true;
+    }
+
     /// <summary>
     /// Copies a PDF handed over by another app into our cache and queues it for the library,
     /// which may not be on screen yet when the intent arrives (Services/IncomingDocuments.cs).
     /// </summary>
     private void HandleIncomingPdf(Intent? intent)
     {
+        _openedByAnotherApp = intent?.Action == Intent.ActionView && intent.Data is not null
+            && (intent.Flags & ActivityFlags.LaunchedFromHistory) == 0;
         if (intent?.Action != Intent.ActionView || intent.Data is not { } uri)
             return;
 

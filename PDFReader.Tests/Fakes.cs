@@ -178,6 +178,8 @@ public sealed class AppHarness : IDisposable
 
     public bool MoveToBackResult { get; set; }
     public int MovedToBack { get; private set; }
+    public bool ReturnToCallerResult { get; set; }
+    public int ReturnedToCaller { get; private set; }
 
     public ServiceProvider Services { get; }
     public ILocalizationService Localization { get; }
@@ -216,6 +218,7 @@ public sealed class AppHarness : IDisposable
         AppPlatform.BeginInvokeOnMainThread = action => action();
         AppPlatform.RunOnMainThreadAsync = action => action();
         AppPlatform.MoveTaskToBack = () => { MovedToBack++; return MoveToBackResult; };
+        AppPlatform.ReturnToCaller = () => { ReturnedToCaller++; return ReturnToCallerResult; };
         AppPlatform.StartEmailChooser = (to, subject, body, title) =>
         {
             if (ChooserResult is null) return false;
@@ -288,6 +291,7 @@ public static class AppPlatformDefaults
     public static Action<Action> BeginInvokeOnMainThread { get; private set; } = null!;
     public static Func<Func<Task>, Task> RunOnMainThreadAsync { get; private set; } = null!;
     public static Func<bool> MoveTaskToBack { get; private set; } = null!;
+    public static Func<bool> ReturnToCaller { get; private set; } = null!;
     public static Func<string, string, string, string, bool> StartEmailChooser { get; private set; } = null!;
 
     [ModuleInitializer]
@@ -301,6 +305,7 @@ public static class AppPlatformDefaults
         BeginInvokeOnMainThread = AppPlatform.BeginInvokeOnMainThread;
         RunOnMainThreadAsync = AppPlatform.RunOnMainThreadAsync;
         MoveTaskToBack = AppPlatform.MoveTaskToBack;
+        ReturnToCaller = AppPlatform.ReturnToCaller;
         StartEmailChooser = AppPlatform.StartEmailChooser;
     }
 
@@ -314,6 +319,7 @@ public static class AppPlatformDefaults
         AppPlatform.BeginInvokeOnMainThread = BeginInvokeOnMainThread;
         AppPlatform.RunOnMainThreadAsync = RunOnMainThreadAsync;
         AppPlatform.MoveTaskToBack = MoveTaskToBack;
+        AppPlatform.ReturnToCaller = ReturnToCaller;
         AppPlatform.StartEmailChooser = StartEmailChooser;
     }
 }
