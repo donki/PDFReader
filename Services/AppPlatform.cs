@@ -51,8 +51,8 @@ public static class AppPlatform
     public static Func<Func<Task>, Task> RunOnMainThreadAsync { get; set; } = MainThread.InvokeOnMainThreadAsync;
 
     /// <summary>
-    /// Oculta la app sin cerrarla (atras en la biblioteca, Mobile 7). La pone MainActivity en
-    /// Android; en Windows no hace nada y atras sigue su curso.
+    /// Oculta la app sin cerrarla (atras en la biblioteca, Mobile 7). La pone MainActivity; sin
+    /// ella (pruebas) no hace nada y atras sigue su curso.
     /// </summary>
     public static Func<bool> MoveTaskToBack { get; set; } = () => false;
 

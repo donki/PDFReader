@@ -5,8 +5,8 @@
        su XAML, App y MauiProgram) y se compila para net10.0 con Microsoft.Maui.Controls (MIT), que
        funciona sin dispositivo ni handlers. Lo que depende del dispositivo pasa por
        Services/AppPlatform.cs y aqui lo sustituyen dobles (Fakes.cs); el renderizado nativo
-       (PdfRenderer de Android, Windows.Data.Pdf) lo sustituye un documento de mentira sobre
-       PdfDocumentBase, que es donde estan las reglas comunes. FileSystem.AppDataDirectory y
+       (PdfRenderer de Android) lo sustituyen documentos de mentira sobre PdfDocumentBase y
+       PagedPdfDocument, que es donde estan las reglas comunes (NativeRulesTests.cs). FileSystem.AppDataDirectory y
        Preferences, los dobles de Stubs/. Nada sale de las carpetas temporales ni a la red. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

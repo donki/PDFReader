@@ -6,7 +6,7 @@ documentos siempre en el dispositivo.
 ## Dónde conseguirla
 
 - **Google Play:** https://play.google.com/store/apps/details?id=com.socratic.pdfreader
-- **Releases de GitHub** (APK / EXE / MSIX de cada versión): https://github.com/donki/PDFReader/releases
+- **Releases de GitHub** (APK de cada versión): https://github.com/donki/PDFReader/releases
 
 ## ✨ Características
 
@@ -42,32 +42,35 @@ por lo que la memoria no crece con la longitud del documento.
 
 ## 🧪 Pruebas
 
-151 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
+219 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
 carpeta temporal, idiomas, geometría de página, cajas de resaltado, textos de la lista, cola y copia
-de los PDF que llegan de otras apps, reglas comunes de los documentos de `PdfDocumentBase`,
-comprobación de versión), recorren las pantallas con su XAML real compilado para `net10.0` con
-Microsoft.Maui.Controls: biblioteca (abrir, importar, contraseña, PDF no válidos, borrar, documentos
-recibidos, atrás), lector (página guardada, pasar página, zoom, pellizco, arrastre, ir a página,
-búsqueda, errores, cambio de tamaño), contraseña y Acerca de. Lo que pediría el dispositivo pasa por
-`Services/AppPlatform.cs` y el renderizado nativo lo sustituye un documento de mentira.
+de los PDF que llegan de otras apps, comprobación de versión), cubren lo que antes vivía dentro del
+código de Android: cómo se abre un documento y se traducen los errores de `PdfRenderer`
+(`Services/PdfOpening.cs`), el orden de las llamadas a la página, el mapa de bits y la búsqueda
+(`Services/PagedPdfDocument.cs`) y lo que la actividad hace con cada intent
+(`Services/IncomingIntent.cs`). Y recorren las pantallas con su XAML real compilado para `net10.0`
+con Microsoft.Maui.Controls: biblioteca (abrir, importar, contraseña, PDF no válidos, borrar,
+documentos recibidos, atrás, lista o borrado que fallan), lector (página guardada, pasar página,
+zoom, pellizco, arrastre, ir a página, búsqueda, contraseña mal o cancelada, rueda de espera,
+errores, cambio de tamaño), contraseña y Acerca de. Lo que pediría el dispositivo pasa por
+`Services/AppPlatform.cs` y el renderizado nativo lo sustituyen documentos de mentira.
 
 | Fecha | Pruebas | Cobertura de lo instrumentado | Cobertura sobre toda la app | Tiempo del banco |
 |---|---|---|---|---|
-| 2026-10-02 | 151 (todas pasan) | 96,9 % (1410 / 1455 líneas) | **84,1 %** (1410 / 1676 líneas) | ~15 s de pruebas (el lector espera sus retardos reales) |
-| 2026-09-30 | 69 (todas pasan) | 98,8 % (335 / 339 líneas) | 15,0 % (335 / 2239 líneas, recuento anterior) | ~1 s de pruebas |
+| 2026-11-25 | 219 (todas pasan) | 99,6 % (1602 / 1607 líneas) | **91,6 %** (1602 / 1748 líneas ejecutables; 91,4 % en otra tanda: algún retardo del lector varía) | ~32 s (`dotnet test --no-build`; el lector espera sus retardos reales) |
+| 2026-10-02 | 151 (todas pasan) | 96,9 % (1410 / 1455 líneas) | 84,1 % (1410 / 1676 líneas, recuento anterior) | ~15 s de pruebas |
 
 ```bash
 dotnet test PDFReader.Tests                        # solo las pruebas
-pwsh PDFReader.Tests/cobertura.ps1                 # pruebas + las dos coberturas + tiempo
+pwsh PDFReader.Tests/cobertura.ps1 [-Detalle]      # pruebas + las dos coberturas + tiempo
 ```
 
-Cómo se cuenta «toda la app» (desde el 2026-10-01): de cada fichero C# que el banco compila, sus
-líneas ejecutables según coverlet; de los que no (`Platforms/`), todas sus líneas de código como no
-cubiertas (sin llaves, `using`, firmas ni atributos, que no se ejecutan). Queda sin cubrir el código
-nativo: `AndroidPdfDocumentService` (101 líneas: `PdfRenderer`, mapas de bits, búsqueda de Android
-15), `MainActivity` (60: barras del sistema, intents, selector de correo),
-`WindowsPdfDocumentService` y la `App` de Windows (54), y algunos `catch` de las pantallas. No
-llega al 90 % de la constitución (General §8.6); el plan está en el fichero de tareas de la app.
+Cómo se cuenta «toda la app» (constitución General §8.6, desde el 2026-11-25): solo código
+ejecutable, con el script común `Mobile/Shared/cobertura-app.py`. De lo que el banco compila cuentan
+las líneas que coverlet marca; lo que no compila (`Platforms/Android`, bloques `#if ANDROID`) se
+estima con las mismas reglas y cuenta como no cubierto. Queda sin cubrir solo lo nativo de Android:
+`AndroidPdfDocumentService` (66 líneas: `PdfRenderer`, mapa de bits, búsqueda de Android 15),
+`MainActivity` (69: barras del sistema, intents, selector de correo) y `MainApplication` (5).
 
 ## 🚀 Instalación
 
@@ -128,8 +131,9 @@ PDFReader/
   code-behind de cada página y toda la lógica de negocio está en `Services/`.
   Es una desviación consciente de la sección 14 de la constitución, documentada en `CHANGELOG.md`.
 - **Inyección de dependencias** para todos los servicios y páginas.
-- **Código Android encapsulado** en `Platforms/Android`; las páginas no conocen APIs de Android
-  salvo el intent de correo de "Acerca de", aislado tras `#if ANDROID`.
+- **Solo Android.** El código nativo vive en `Platforms/Android` y se queda en las llamadas a la
+  plataforma; las reglas (abrir, errores, orden de las páginas, intents) están en `Services/`. Lo que
+  las páginas piden al dispositivo pasa por `Services/AppPlatform.cs`. No hay versión de Windows.
 
 ### Servicios
 

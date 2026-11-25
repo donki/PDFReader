@@ -1,10 +1,9 @@
 namespace PDFReader.Services;
 
 /// <summary>
-/// PDF que llegan de fuera de la app: «Abrir con» desde otra app en Android (intent ACTION_VIEW)
-/// o desde el Explorador en Windows (argumento de la linea de ordenes). Se copian a la cache y se
-/// encolan para la biblioteca, que puede no estar aun en pantalla. MainActivity y la App de
-/// Windows solo sacan de su plataforma el contenido y el nombre, y llaman aqui.
+/// PDF que llegan de fuera de la app: «Abrir con» desde otra app (intent ACTION_VIEW). Se copian a
+/// la cache y se encolan para la biblioteca, que puede no estar aun en pantalla. MainActivity solo
+/// saca del intent el contenido y el nombre, y llama aqui.
 /// </summary>
 public static class IncomingDocuments
 {
@@ -25,12 +24,6 @@ public static class IncomingDocuments
             return Path.GetFileName(lastPathSegment);
         return FallbackName;
     }
-
-    /// <summary>Los PDF que existen entre los argumentos de la linea de ordenes (sin el programa).</summary>
-    public static IReadOnlyList<string> PdfArguments(IEnumerable<string> commandLine) =>
-        commandLine.Skip(1)
-            .Where(a => a.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && File.Exists(a))
-            .ToList();
 
     /// <summary>
     /// Copia el contenido a un fichero nuevo de la cache y lo encola. Devuelve la copia, o null si

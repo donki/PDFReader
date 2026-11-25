@@ -16,6 +16,9 @@ namespace PDFReader.Platforms.Android;
 /// Decrypting protected documents and searching text are platform features of Android 15
 /// (API 35). Below that the renderer offers no way to do either, so both degrade instead of
 /// pulling in an external library.
+///
+/// Only the native calls are here: the rules for opening (missing file, password, errors) are in
+/// Services/PdfOpening.cs and the order of the page calls in Services/PagedPdfDocument.cs.
 /// </summary>
 public class AndroidPdfDocumentService : IPdfDocumentService
 {
@@ -23,186 +26,88 @@ public class AndroidPdfDocumentService : IPdfDocumentService
     // LoadParams and Page.searchText- because the platform-compatibility analyser only recognises a
     // literal argument to IsAndroidVersionAtLeast and would flag the guarded calls otherwise.
 
-    public Task<IPdfDocument> OpenAsync(string filePath, string? password = null)
-    {
-        return Task.Run<IPdfDocument>(() =>
+    private static readonly PdfNativeOpener<ParcelFileDescriptor> Native = new(
+        FileExists: path => new Java.IO.File(path).Exists(),
+        OpenDescriptor: path => ParcelFileDescriptor.Open(new Java.IO.File(path), ParcelFileMode.ReadOnly),
+        PasswordSupported: OperatingSystem.IsAndroidVersionAtLeast(35),
+        CreateDocument: (descriptor, password) => new AndroidPdfDocument(CreateRenderer(descriptor, password), descriptor),
+        Classify: ex => ex switch
         {
-            var file = new Java.IO.File(filePath);
-            if (!file.Exists())
-                throw new PdfOpenException(PdfOpenFailure.Unreadable, $"File not found: {filePath}");
-
-            ParcelFileDescriptor? descriptor = null;
-            try
-            {
-                descriptor = ParcelFileDescriptor.Open(file, ParcelFileMode.ReadOnly)
-                    ?? throw new PdfOpenException(PdfOpenFailure.Unreadable, $"Could not open a descriptor for {filePath}");
-
-                var renderer = CreateRenderer(descriptor, password);
-                return new AndroidPdfDocument(renderer, descriptor);
-            }
-            catch (Java.Lang.SecurityException ex)
-            {
-                // PdfRenderer reports both "needs a password" and "that password is wrong" as a
-                // SecurityException.
-                descriptor?.Dispose();
-                throw PdfOpenException.Protected(password, ex);
-            }
-            catch (Java.IO.IOException ex)
-            {
-                descriptor?.Dispose();
-                throw new PdfOpenException(PdfOpenFailure.InvalidDocument, "The document is not a valid PDF.", ex);
-            }
-            catch (PdfOpenException)
-            {
-                descriptor?.Dispose();
-                throw;
-            }
-            catch (Exception ex)
-            {
-                descriptor?.Dispose();
-                throw new PdfOpenException(PdfOpenFailure.Unreadable, ex.Message, ex);
-            }
+            Java.Lang.SecurityException => PdfNativeError.Security,
+            Java.IO.IOException => PdfNativeError.InvalidFile,
+            _ => PdfNativeError.Other
         });
-    }
 
-    private static PdfRenderer CreateRenderer(ParcelFileDescriptor descriptor, string? password)
-    {
-        if (password is null)
-            return new PdfRenderer(descriptor);
+    public Task<IPdfDocument> OpenAsync(string filePath, string? password = null) =>
+        Task.Run(() => PdfOpening.Open(Native, filePath, password));
 
-        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
-        {
-            throw new PdfOpenException(
-                PdfOpenFailure.PasswordUnsupported,
-                "Opening a protected document needs Android 15 or later.");
-        }
-
-        return CreateRendererWithPassword(descriptor, password);
-    }
+    // PdfOpening only asks for a password when the platform supports it (PasswordSupported).
+    private static PdfRenderer CreateRenderer(ParcelFileDescriptor descriptor, string? password) =>
+        password is not null && OperatingSystem.IsAndroidVersionAtLeast(35)
+            ? CreateRendererWithPassword(descriptor, password)
+            : new PdfRenderer(descriptor);
 
     [SupportedOSPlatform("android35.0")]
     private static PdfRenderer CreateRendererWithPassword(ParcelFileDescriptor descriptor, string password)
     {
-        using var loadParams = new LoadParams.Builder()
-            .SetPassword(password)!
-            .Build();
-
+        using var loadParams = new LoadParams.Builder().SetPassword(password)!.Build();
         return new PdfRenderer(descriptor, loadParams);
     }
 
-    /// <summary>The native part only: the shared rules live in <see cref="PdfDocumentBase"/>.</summary>
     private sealed class AndroidPdfDocument(PdfRenderer renderer, ParcelFileDescriptor descriptor)
-        : PdfDocumentBase(renderer.PageCount)
+        : PagedPdfDocument<PdfRenderer.Page, Bitmap>(renderer.PageCount)
     {
         public override bool SupportsTextSearch => OperatingSystem.IsAndroidVersionAtLeast(35);
 
-        protected override (double Width, double Height) MeasurePage(int pageIndex)
-        {
-            var page = OpenPage(pageIndex);
-            try
-            {
-                return (page.Width, page.Height);
-            }
-            finally
-            {
-                ClosePage(page);
-            }
-        }
+        protected override PdfRenderer.Page? OpenNativePage(int pageIndex) => renderer.OpenPage(pageIndex);
 
-        protected override async Task<byte[]> RenderPngAsync(int pageIndex, int targetWidthPixels, IReadOnlyList<PdfTextMatch> highlights)
-        {
-            PdfRenderer.Page? page = OpenPage(pageIndex);
-            Bitmap? bitmap = null;
-            try
-            {
-                var (width, height) = PdfPageMath.ScalePage(page.Width, page.Height, targetWidthPixels);
-
-                bitmap = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888!)
-                    ?? throw new InvalidOperationException($"Could not allocate a {width}x{height} bitmap.");
-
-                // PDF pages are transparent where there is no ink; paint the paper white first.
-                bitmap.EraseColor(AndroidColor.White.ToArgb());
-                page.Render(bitmap, null, null, PdfRenderMode.ForDisplay);
-
-                // The page must be closed before anything else touches the renderer.
-                ClosePage(page);
-                page = null;
-
-                if (highlights.Count > 0)
-                    DrawHighlights(bitmap, highlights);
-
-                using var stream = new MemoryStream();
-                await bitmap.CompressAsync(Bitmap.CompressFormat.Png!, 100, stream).ConfigureAwait(false);
-                return stream.ToArray();
-            }
-            finally
-            {
-                if (page is not null)
-                    ClosePage(page);
-
-                if (bitmap is not null)
-                {
-                    bitmap.Recycle();
-                    bitmap.Dispose();
-                }
-            }
-        }
-
-        protected override IEnumerable<PdfTextMatch> SearchPage(int pageIndex, string query)
-        {
-            // Repeated here so that the platform analyser can see that SearchText is only reached on API 35.
-            if (!OperatingSystem.IsAndroidVersionAtLeast(35))
-                return [];
-
-            var page = OpenPage(pageIndex);
-            try
-            {
-                return CollectMatches(page, pageIndex, query);
-            }
-            finally
-            {
-                ClosePage(page);
-            }
-        }
-
-        // One hit spans several rectangles when it wraps across lines. The union of them is what
-        // the reader highlights, so a wrapped match stays a single result to step through.
-        [SupportedOSPlatform("android35.0")]
-        private static List<PdfTextMatch> CollectMatches(PdfRenderer.Page page, int pageIndex, string query) =>
-            (page.SearchText(query) ?? [])
-                .Where(match => match.Bounds is { Count: > 0 })
-                .Select(match => PdfPageMath.NormalizeMatch(pageIndex,
-                    match.Bounds!.Select(r => (r.Left, r.Top, r.Right, r.Bottom)), page.Width, page.Height))
-                .OfType<PdfTextMatch>()
-                .ToList();
-
-        private PdfRenderer.Page OpenPage(int pageIndex) =>
-            renderer.OpenPage(pageIndex)
-                ?? throw new InvalidOperationException($"Page {pageIndex} could not be opened.");
-
-        /// <summary>
-        /// Closes a page explicitly. Disposing the managed wrapper does not close the native page,
-        /// and PdfRenderer refuses to open another one until the current page is closed.
-        /// </summary>
-        private static void ClosePage(PdfRenderer.Page page)
+        // Disposing the managed wrapper does not close the native page, and PdfRenderer refuses
+        // to open another one until the current page is closed.
+        protected override void CloseNativePage(PdfRenderer.Page page)
         {
             page.Close();
             page.Dispose();
         }
 
-        /// <summary>Paints a translucent marker over each match.</summary>
-        private static void DrawHighlights(Bitmap bitmap, IReadOnlyList<PdfTextMatch> highlights)
+        protected override (int Width, int Height) PageSize(PdfRenderer.Page page) => (page.Width, page.Height);
+
+        protected override Bitmap? CreateBitmap(int width, int height) => Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888!);
+
+        protected override void RenderPage(PdfRenderer.Page page, Bitmap bitmap)
+        {
+            bitmap.EraseColor(AndroidColor.White.ToArgb());
+            page.Render(bitmap, null, null, PdfRenderMode.ForDisplay);
+        }
+
+        protected override void DrawHighlights(Bitmap bitmap, IReadOnlyList<(float Left, float Top, float Right, float Bottom)> rectangles)
         {
             using var canvas = new Canvas(bitmap);
             using var paint = new AndroidPaint { AntiAlias = true };
             paint.SetARGB(90, 255, 193, 7); // amber, translucent enough to read the text underneath
-
-            foreach (var match in highlights)
-            {
-                var (left, top, right, bottom) = ToPixels(match, bitmap.Width, bitmap.Height);
+            foreach (var (left, top, right, bottom) in rectangles)
                 canvas.DrawRect(left, top, right, bottom, paint);
-            }
         }
+
+        protected override async Task<byte[]> EncodePngAsync(Bitmap bitmap)
+        {
+            using var stream = new MemoryStream();
+            await bitmap.CompressAsync(Bitmap.CompressFormat.Png!, 100, stream).ConfigureAwait(false);
+            return stream.ToArray();
+        }
+
+        protected override void ReleaseBitmap(Bitmap bitmap)
+        {
+            bitmap.Recycle();
+            bitmap.Dispose();
+        }
+
+        // Repeated here so that the platform analyser can see that SearchText is only reached on API 35.
+        protected override IEnumerable<IEnumerable<(float Left, float Top, float Right, float Bottom)>> FindText(PdfRenderer.Page page, string query) =>
+            OperatingSystem.IsAndroidVersionAtLeast(35) ? SearchText(page, query) : [];
+
+        [SupportedOSPlatform("android35.0")]
+        private static List<List<(float, float, float, float)>> SearchText(PdfRenderer.Page page, string query) =>
+            (page.SearchText(query) ?? []).Select(match => (match.Bounds ?? []).Select(r => (r.Left, r.Top, r.Right, r.Bottom)).ToList()).ToList();
 
         protected override void ReleaseNative()
         {

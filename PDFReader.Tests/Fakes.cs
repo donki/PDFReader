@@ -113,11 +113,15 @@ public sealed class FakePdfDocument(int pageCount, bool supportsSearch = true) :
 
     protected override (double Width, double Height) MeasurePage(int pageIndex) => Size(pageIndex);
 
-    protected override Task<byte[]> RenderPngAsync(int pageIndex, int targetWidthPixels, IReadOnlyList<PdfTextMatch> highlights)
+    /// <summary>Lo que tarda cada dibujo (un PDF pesado); por defecto nada.</summary>
+    public TimeSpan RenderDelay { get; set; }
+
+    protected override async Task<byte[]> RenderPngAsync(int pageIndex, int targetWidthPixels, IReadOnlyList<PdfTextMatch> highlights)
     {
         if (RenderThrows is not null) throw RenderThrows;
+        if (RenderDelay > TimeSpan.Zero) await Task.Delay(RenderDelay);
         Rendered.Add((pageIndex, targetWidthPixels, highlights));
-        return Task.FromResult(new byte[] { 0x89, 0x50, 0x4E, 0x47, (byte)pageIndex });
+        return new byte[] { 0x89, 0x50, 0x4E, 0x47, (byte)pageIndex };
     }
 
     protected override IEnumerable<PdfTextMatch> SearchPage(int pageIndex, string query) => Matches(pageIndex, query);
@@ -147,6 +151,36 @@ public sealed class FakePdfService : IPdfDocumentService
         if (Password is not null && password != Password) throw PdfOpenException.Protected(password, new UnauthorizedAccessException());
         return Task.FromResult<IPdfDocument>(Document);
     }
+}
+
+/// <summary>
+/// La biblioteca de verdad, que falla en la operacion que diga la prueba (disco lleno, indice roto),
+/// para recorrer los avisos de las pantallas.
+/// </summary>
+public sealed class FlakyLibraryService(LibraryService inner) : ILibraryService
+{
+    public Exception? ListThrows { get; set; }
+    public Exception? SetPageCountThrows { get; set; }
+    public Exception? RemoveThrows { get; set; }
+    public List<(string Id, int Pages)> PageCounts { get; } = new();
+
+    public Task<IReadOnlyList<Models.PdfDocumentEntry>> GetDocumentsAsync() =>
+        ListThrows is { } ex ? Task.FromException<IReadOnlyList<Models.PdfDocumentEntry>>(ex) : inner.GetDocumentsAsync();
+
+    public Task<Models.PdfDocumentEntry> ImportAsync(Stream content, string displayName) => inner.ImportAsync(content, displayName);
+
+    public string GetFilePath(Models.PdfDocumentEntry entry) => inner.GetFilePath(entry);
+
+    public Task SetPageCountAsync(Models.PdfDocumentEntry entry, int pageCount)
+    {
+        PageCounts.Add((entry.Id, pageCount));
+        return SetPageCountThrows is { } ex ? Task.FromException(ex) : inner.SetPageCountAsync(entry, pageCount);
+    }
+
+    public Task TouchAsync(Models.PdfDocumentEntry entry, int pageIndex) => inner.TouchAsync(entry, pageIndex);
+
+    public Task RemoveAsync(Models.PdfDocumentEntry entry) =>
+        RemoveThrows is { } ex ? Task.FromException(ex) : inner.RemoveAsync(entry);
 }
 
 /// <summary>Un aviso que la app quiso enseñar.</summary>
@@ -184,6 +218,7 @@ public sealed class AppHarness : IDisposable
     public ServiceProvider Services { get; }
     public ILocalizationService Localization { get; }
     public ILibraryService Library { get; }
+    public FlakyLibraryService Flaky { get; }
     public PendingDocumentQueue Queue { get; }
     public App App { get; }
 
@@ -230,7 +265,9 @@ public sealed class AppHarness : IDisposable
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<ILocalizationService, LocalizationService>();
-        services.AddSingleton<ILibraryService, LibraryService>();
+        services.AddSingleton<LibraryService>();
+        services.AddSingleton<FlakyLibraryService>();
+        services.AddSingleton<ILibraryService>(sp => sp.GetRequiredService<FlakyLibraryService>());
         services.AddSingleton<IPdfDocumentService>(Pdf);
         services.AddSingleton<PendingDocumentQueue>();
         services.AddSingleton(sp => new UpdateService(sp.GetRequiredService<ILocalizationService>(), _ => Task.FromResult(UpdateManifest)));
@@ -240,6 +277,7 @@ public sealed class AppHarness : IDisposable
 
         Localization = Services.GetRequiredService<ILocalizationService>();
         Library = Services.GetRequiredService<ILibraryService>();
+        Flaky = Services.GetRequiredService<FlakyLibraryService>();
         Queue = Services.GetRequiredService<PendingDocumentQueue>();
         App = new App(Services, Localization);
         Application.Current = App;

@@ -5,7 +5,7 @@
              BackgroundColor="{AppThemeBinding Light={StaticResource CanvasLight}, Dark={StaticResource CanvasDark}}">
 
     <!-- Compartir el documento, arriba a la derecha en la barra de navegacion. El icono lo pone el
-         codigo: la barra de Android es del color de la marca en los dos temas, la de Windows no. -->
+         codigo: la barra es del color de la marca en los dos temas. -->
     <ContentPage.ToolbarItems>
         <ToolbarItem x:Name="ShareToolbarItem"
                      Order="Primary"

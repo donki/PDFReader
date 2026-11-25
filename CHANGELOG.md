@@ -6,6 +6,37 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
+## Sin publicar
+
+### Quitado
+- **Sin versión de Windows** (decisión del 2026-11-25): fuera el destino `net10.0-windows` del
+  proyecto con sus propiedades, `Platforms/Windows` (arranque WinUI, manifiestos y el lector con
+  `Windows.Data.Pdf`), su registro en `MauiProgram`, el perfil «Windows Machine» y la apertura de PDF
+  desde la línea de órdenes, que solo usaba Windows. PDF Reader es solo para Android.
+
+### Corregido
+- La rueda de espera del lector podía quedarse puesta sobre una página ya dibujada: si el dibujo
+  acababa justo cuando vencían los 150 ms de espera, el encargo de mostrarla llegaba al hilo
+  principal después de que se quitara. Ahora se comprueba otra vez al llegar.
+
+### Cambiado
+- Lo que no es llamada nativa sale de `Platforms/Android` a código común, sin cambiar lo que hace la
+  app: abrir un documento y traducir los errores de `PdfRenderer` (`Services/PdfOpening.cs`), el
+  orden de las llamadas a página, mapa de bits y búsqueda (`Services/PagedPdfDocument.cs`) y lo que
+  la actividad hace con cada intent, incluido volver a la app que mandó el PDF
+  (`Services/IncomingIntent.cs`).
+
+### Pruebas
+- 219 pruebas (antes 162): las tres piezas nuevas y casos de error de las pantallas (la lista que no
+  carga o falla al refrescar, el borrado que falla, el número de páginas que no se guarda, la
+  contraseña mal o cancelada en el lector, dobles toques, la rueda de espera). Cobertura de toda la
+  app con la medida común de solo código ejecutable: **91,6 %** (1602 / 1748; antes 81,5 % con
+  Windows). `PDFReader.Tests/cobertura.ps1` usa el script común `Mobile/Shared/cobertura-app.py`.
+
+*English:* No Windows version any more: PDF Reader is Android only. Fixed the reader's spinner
+staying on screen over a page that had already been drawn. The non-native rules of the Android code
+are now shared, tested classes. Tests: 219, 91.6 % of the app's executable lines.
+
 ## 2026.10.31.0 (2026103100)
 
 ### Cambiado

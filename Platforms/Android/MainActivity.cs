@@ -3,8 +3,6 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Provider;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using PDFReader.Services;
 using AndroidX.Core.View;
 using AndroidUri = Android.Net.Uri;
@@ -39,10 +37,8 @@ namespace PDFReader;
     DataPathPatterns = [".*\\\\.pdf", ".*\\\\.PDF"])]
 public class MainActivity : MauiAppCompatActivity
 {
-    // True mientras se ve un PDF que mando otra app: atras tiene que volver a ella. Con
-    // MoveTaskToBack, si la actividad vive en la tarea de esa app, se iria al fondo la tarea
-    // entera y se veria el escritorio.
-    private bool _openedByAnotherApp;
+    // Recuerda si el PDF lo mando otra app y copia lo que llega (Services/IncomingIntent.cs).
+    private readonly IncomingIntent _incoming = new();
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -91,41 +87,25 @@ public class MainActivity : MauiAppCompatActivity
         HandleIncomingPdf(intent);
     }
 
-    private bool ReturnToCaller()
-    {
-        if (!_openedByAnotherApp)
-            return false;
-        _openedByAnotherApp = false;
-        Finish();
-        return true;
-    }
+    private bool ReturnToCaller() => _incoming.ReturnToCaller(Finish);
 
     /// <summary>
     /// Copies a PDF handed over by another app into our cache and queues it for the library,
-    /// which may not be on screen yet when the intent arrives (Services/IncomingDocuments.cs).
+    /// which may not be on screen yet when the intent arrives.
     /// </summary>
     private void HandleIncomingPdf(Intent? intent)
     {
-        _openedByAnotherApp = intent?.Action == Intent.ActionView && intent.Data is not null
-            && (intent.Flags & ActivityFlags.LaunchedFromHistory) == 0;
-        if (intent?.Action != Intent.ActionView || intent.Data is not { } uri)
-            return;
-
-        var services = IPlatformApplication.Current?.Services;
-        var queue = services?.GetService<PendingDocumentQueue>();
-        var logger = services?.GetService<ILogger<MainActivity>>();
-        if (queue is null)
-        {
-            logger?.LogError("The document queue is not available; the incoming PDF was ignored.");
-            return;
-        }
-
-        var displayName = IncomingDocuments.DisplayName(QueryDisplayName(uri), uri.LastPathSegment);
+        var uri = intent?.Data;
         var resolver = ContentResolver;
-        var cacheFolder = IncomingDocuments.CacheFolder(CacheDir?.AbsolutePath ?? FileSystem.CacheDirectory);
-
-        _ = Task.Run(() => IncomingDocuments.CopyAndQueue(() => resolver?.OpenInputStream(uri), displayName, cacheFolder, queue,
-            ex => logger?.LogError(ex, "Could not read the incoming PDF from {Uri}.", uri)));
+        _ = _incoming.Handle(
+            isView: intent?.Action == Intent.ActionView,
+            uri: uri?.ToString(),
+            launchedFromHistory: intent is not null && (intent.Flags & ActivityFlags.LaunchedFromHistory) != 0,
+            services: IPlatformApplication.Current?.Services,
+            providerName: () => uri is null ? null : QueryDisplayName(uri),
+            lastPathSegment: uri?.LastPathSegment,
+            cacheRoot: CacheDir?.AbsolutePath ?? FileSystem.CacheDirectory,
+            open: () => uri is null ? null : resolver?.OpenInputStream(uri));
     }
 
     private string? QueryDisplayName(AndroidUri uri)

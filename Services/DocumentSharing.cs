@@ -17,7 +17,7 @@ public static class DocumentSharing
     /// <summary>Nombre del fichero compartido: el que ve el usuario, valido como fichero y acabado en .pdf.</summary>
     public static string FileName(string? displayName)
     {
-        // El ultimo trozo a mano: Path.GetFileName en Windows toma «a:» por una unidad.
+        // El ultimo trozo a mano, cortando tambien por «\»: el nombre puede venir de cualquier sistema.
         var name = (displayName ?? string.Empty).Split('/', '\\')[^1];
         foreach (var invalid in Path.GetInvalidFileNameChars().Concat(['/', '\\', ':', '*', '?', '"', '<', '>', '|']))
             name = name.Replace(invalid, '_');

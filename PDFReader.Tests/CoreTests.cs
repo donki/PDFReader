@@ -2,7 +2,7 @@ using PDFReader.Services;
 
 namespace PDFReader.Tests;
 
-/// <summary>Las reglas comunes de los documentos (lo que antes estaba repetido en Android y Windows).</summary>
+/// <summary>Las reglas comunes de los documentos (lo que no es nativo de PdfRenderer).</summary>
 public sealed class PdfDocumentBaseTests
 {
     [Fact]
@@ -130,7 +130,7 @@ public sealed class PdfDocumentBaseTests
     }
 }
 
-/// <summary>PDF que llegan de otras apps (Android) o del Explorador (Windows).</summary>
+/// <summary>PDF que llegan de otras apps («Abrir con»).</summary>
 public sealed class IncomingDocumentsTests : IDisposable
 {
     private readonly TempFolder _tmp = new();
@@ -145,17 +145,6 @@ public sealed class IncomingDocumentsTests : IDisposable
     [InlineData("", "  ", "document.pdf")]
     public void DisplayName_ProviderThenUriThenFallback(string? provider, string? segment, string expected) =>
         Assert.Equal(expected, IncomingDocuments.DisplayName(provider, segment));
-
-    [Fact]
-    public void CommandLine_KeepsOnlyExistingPdfs_AndSkipsTheProgram()
-    {
-        var pdf = _tmp.File("a.PDF", "%PDF");
-        var txt = _tmp.File("b.txt", "x");
-
-        var found = IncomingDocuments.PdfArguments([pdf, pdf, txt, _tmp.Combine("no.pdf"), "--flag"]);
-
-        Assert.Equal(new[] { pdf }, found);
-    }
 
     [Fact]
     public void Copy_GoesToTheCache_AndIsQueued()

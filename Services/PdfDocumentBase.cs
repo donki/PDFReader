@@ -1,7 +1,7 @@
 namespace PDFReader.Services;
 
 /// <summary>
-/// What every platform document shares, so the Android and Windows renderers only do the native
+/// What a document does apart from the native renderer, so the Android code only does the native
 /// part (measure, rasterize and search one page): pages are accessed one at a time (PdfRenderer
 /// allows a single open page), indexes are checked, a disposed document refuses work, a search
 /// stops at <see cref="MaxMatches"/> and highlights only reach the page they belong to.
@@ -24,7 +24,7 @@ public abstract class PdfDocumentBase : IPdfDocument
 
     public abstract bool SupportsTextSearch { get; }
 
-    /// <summary>Size of a page in its own units (points on both platforms).</summary>
+    /// <summary>Size of a page in its own units (points).</summary>
     protected abstract (double Width, double Height) MeasurePage(int pageIndex);
 
     /// <summary>Rasterizes a page as PNG about <paramref name="targetWidthPixels"/> wide, painting the highlights given.</summary>

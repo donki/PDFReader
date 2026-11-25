@@ -1,8 +1,8 @@
 namespace PDFReader.Services;
 
 /// <summary>
-/// Page geometry shared by the platform renderers. Pure arithmetic, kept apart from the Android
-/// and Windows code so it can be tested without a device (constitucion, General 8.6).
+/// Page geometry used by the renderer. Pure arithmetic, kept apart from the Android code so it can
+/// be tested without a device (constitucion, General 8.6).
 /// </summary>
 public static class PdfPageMath
 {

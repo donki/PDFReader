@@ -103,14 +103,11 @@ public partial class ReaderPage : ContentPage
         Title = entry.DisplayName;
         BusyLabel.Text = _localization["loading_page"];
         ShareToolbarItem.Text = _localization["share"];
-#if ANDROID
+        // La barra de navegacion es del indigo de la marca en los dos temas: icono claro siempre.
         ShareToolbarItem.IconImageSource = "ic_share_dark.png";
-#else
-        ShareToolbarItem.SetAppTheme<FileImageSource>(MenuItem.IconImageSourceProperty, "ic_share.png", "ic_share_dark.png");
-#endif
         _pageIndex = Math.Max(0, entry.LastPageIndex);
 
-        // A window on the desktop gets resized; the page must follow. Debounced, because a drag
+        // The viewport changes size on rotation or in split screen; the page must follow. Debounced, because a drag
         // fires this for every pixel and each render is a full page rasterisation.
         Viewport.SizeChanged += (_, _) => ScheduleRefit();
     }
@@ -118,7 +115,7 @@ public partial class ReaderPage : ContentPage
     private CancellationTokenSource? _refit;
 
     // The first render must wait for the viewport to have a size: before the first layout pass
-    // the page would be laid out at the display width, which on a desktop window is far too wide.
+    // the page would be laid out at the display width, which in split screen is far too wide.
     private readonly TaskCompletionSource _firstLayout = new();
 
     private void ScheduleRefit()
@@ -352,8 +349,13 @@ public partial class ReaderPage : ContentPage
             return; // The render beat the delay: no spinner at all.
         }
 
-        if (!token.IsCancellationRequested)
-            AppPlatform.BeginInvokeOnMainThread(() => SetBusy(true));
+        // Se mira otra vez ya en el hilo principal: el dibujo puede acabar (y quitar la rueda)
+        // entre que vence el retardo y llega este encargo, y la rueda se quedaria puesta.
+        AppPlatform.BeginInvokeOnMainThread(() =>
+        {
+            if (!token.IsCancellationRequested)
+                SetBusy(true);
+        });
     }
 
     private async Task<double> GetAspectRatioAsync(int pageIndex)
@@ -393,7 +395,7 @@ public partial class ReaderPage : ContentPage
 
     /// <summary>
     /// Width the page is laid out at when not zoomed. On a phone held upright that is the full
-    /// width; on a wide viewport (a desktop window, a tablet on its side) the whole page fits
+    /// width; on a wide viewport (a tablet on its side) the whole page fits
     /// instead, because a fit-to-width portrait page would leave only its middle third visible.
     /// </summary>
     private double GetFitWidthDips(double aspectRatio)
