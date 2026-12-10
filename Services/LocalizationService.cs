@@ -112,7 +112,13 @@ public class LocalizationService : ILocalizationService
         ["next_page"] = "Siguiente",
         ["zoom_in"] = "Acercar",
         ["zoom_out"] = "Alejar",
-        ["zoom_reset"] = "Ajustar",
+        ["zoom_percent"] = "{0} %",
+        ["zoom_fit"] = "Ajustar el zoom",
+        ["fit_page"] = "Página completa",
+        ["fit_width"] = "Ajustar al ancho",
+        ["fit_actual"] = "Tamaño real (100 %)",
+        ["immersive_on"] = "Lectura inmersiva",
+        ["immersive_off"] = "Salir de la lectura inmersiva",
 
         // Contraseña
         ["password_title"] = "PDF protegido",
@@ -217,7 +223,13 @@ public class LocalizationService : ILocalizationService
         ["next_page"] = "Next",
         ["zoom_in"] = "Zoom in",
         ["zoom_out"] = "Zoom out",
-        ["zoom_reset"] = "Fit",
+        ["zoom_percent"] = "{0}%",
+        ["zoom_fit"] = "Adjust zoom",
+        ["fit_page"] = "Whole page",
+        ["fit_width"] = "Fit to width",
+        ["fit_actual"] = "Actual size (100%)",
+        ["immersive_on"] = "Immersive reading",
+        ["immersive_off"] = "Exit immersive reading",
 
         // Password
         ["password_title"] = "Protected PDF",

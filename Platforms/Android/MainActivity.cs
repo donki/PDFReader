@@ -46,6 +46,8 @@ public class MainActivity : MauiAppCompatActivity
         AppPlatform.MoveTaskToBack = () => MoveTaskToBack(true);
         AppPlatform.ReturnToCaller = ReturnToCaller;
         AppPlatform.StartEmailChooser = StartEmailChooser;
+        AppPlatform.SetPageImageAsync = PageImage.SetAsync;
+        AppPlatform.SetFullScreen = SetFullScreen;
         ApplySystemBarInsets();
         HandleIncomingPdf(Intent);
     }
@@ -63,6 +65,19 @@ public class MainActivity : MauiAppCompatActivity
             controller.AppearanceLightStatusBars = false;
             controller.AppearanceLightNavigationBars = false;
         }
+    }
+
+    // Lectura inmersiva: sin reloj ni barra de navegacion; deslizando desde el borde asoman un momento.
+    private void SetFullScreen(bool on)
+    {
+        if (Window is null || WindowCompat.GetInsetsController(Window, Window.DecorView) is not { } controller)
+            return;
+
+        controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
+        if (on)
+            controller.Hide(WindowInsetsCompat.Type.SystemBars());
+        else
+            controller.Show(WindowInsetsCompat.Type.SystemBars());
     }
 
     private class SystemBarInsetsListener : Java.Lang.Object, IOnApplyWindowInsetsListener

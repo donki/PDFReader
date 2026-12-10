@@ -6,7 +6,27 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
-## Sin publicar
+## 2026.12.10.02 (2026121002)
+
+### Añadido
+- **Porcentaje de zoom** en la barra del lector, sobre el tamaño en papel (100 % = tamaño real).
+- **Ajustar el zoom**: página completa, ajustar al ancho o tamaño real. El ajuste elegido se mantiene
+  al pasar página, al girar y la próxima vez que se abre un documento. Ajustada al ancho, la página
+  empieza por arriba, se arrastra en vertical y se sigue pasando con el dedo en horizontal.
+- **Lectura inmersiva**: la página ocupa toda la pantalla y solo queda la navegación (anterior, ir a
+  página, siguiente y salir). También se sale con Atrás.
+- En pantallas estrechas la barra del lector va en dos filas.
+
+### Corregido
+- **El texto se veía borroso al hacer zoom y al girar la tableta.** El lector redibujaba la página con
+  más detalle, pero el cargador de imágenes de MAUI la reducía al tamaño de la vista antes de
+  mostrarla. Ahora se pinta con todos sus píxeles, el dibujo sigue al zoom hasta el máximo y, sin
+  zoom, coincide píxel a píxel con la pantalla.
+- Girar mientras se dibujaba una página dejaba el dibujo con la resolución anterior.
+- Con zoom, una coincidencia de la búsqueda podía quedar fuera de la vista.
+
+*English:* Zoom percentage, zoom fits (whole page, fit to width, actual size) and immersive reading in
+the reader. Fixed blurry text when zooming in and after rotating the device.
 
 ### Quitado
 - **Sin versión de Windows** (decisión del 2026-11-25): fuera el destino `net10.0-windows` del

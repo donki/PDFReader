@@ -13,7 +13,9 @@ documentos siempre en el dispositivo.
 ### 📖 Lectura
 - **Apertura de PDF** desde el selector del sistema o desde cualquier app con "Abrir con"
 - **Navegación por páginas** con botones e **ir a página** concreta
-- **Zoom** con gestos de pellizco y con botones (hasta 4×)
+- **Zoom** con gestos de pellizco y con botones, con el porcentaje a la vista
+- **Ajuste de la página**: completa, al ancho o a tamaño real
+- **Lectura inmersiva** a pantalla completa, solo con la navegación
 - **Continúa donde lo dejaste**: recuerda la última página de cada documento
 
 ### 📚 Biblioteca
@@ -42,7 +44,7 @@ por lo que la memoria no crece con la longitud del documento.
 
 ## 🧪 Pruebas
 
-219 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
+228 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
 carpeta temporal, idiomas, geometría de página, cajas de resaltado, textos de la lista, cola y copia
 de los PDF que llegan de otras apps, comprobación de versión), cubren lo que antes vivía dentro del
 código de Android: cómo se abre un documento y se traducen los errores de `PdfRenderer`
@@ -52,11 +54,12 @@ código de Android: cómo se abre un documento y se traducen los errores de `Pdf
 con Microsoft.Maui.Controls: biblioteca (abrir, importar, contraseña, PDF no válidos, borrar,
 documentos recibidos, atrás, lista o borrado que fallan), lector (página guardada, pasar página,
 zoom, pellizco, arrastre, ir a página, búsqueda, contraseña mal o cancelada, rueda de espera,
-errores, cambio de tamaño), contraseña y Acerca de. Lo que pediría el dispositivo pasa por
+errores, cambio de tamaño, ajustes de zoom, lectura inmersiva), contraseña y Acerca de. Lo que pediría el dispositivo pasa por
 `Services/AppPlatform.cs` y el renderizado nativo lo sustituyen documentos de mentira.
 
 | Fecha | Pruebas | Cobertura de lo instrumentado | Cobertura sobre toda la app | Tiempo del banco |
 |---|---|---|---|---|
+| 2026-12-10 | 228 (todas pasan) | 99,6 % (1724 / 1730 líneas) | **91,4 %** (1724 / 1887 líneas ejecutables) | ~33 s de pruebas |
 | 2026-11-25 | 219 (todas pasan) | 99,6 % (1602 / 1607 líneas) | **91,6 %** (1602 / 1748 líneas ejecutables; 91,4 % en otra tanda: algún retardo del lector varía) | ~32 s (`dotnet test --no-build`; el lector espera sus retardos reales) |
 | 2026-10-02 | 151 (todas pasan) | 96,9 % (1410 / 1455 líneas) | 84,1 % (1410 / 1676 líneas, recuento anterior) | ~15 s de pruebas |
 

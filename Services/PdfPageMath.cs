@@ -14,6 +14,12 @@ public static class PdfPageMath
     public const int MaxWidthPixels = 3000;
     public const long MaxPixels = 12_000_000;
 
+    /// <summary>
+    /// Device-independent pixels per PDF point: Android defines 160 of them to the inch and a point
+    /// is 1/72 of one. A page laid out at this scale is at its actual size, which is zoom 100 %.
+    /// </summary>
+    public const double DipsPerPoint = 160.0 / 72.0;
+
     /// <summary>Height divided by width, or <see cref="FallbackAspectRatio"/> for a page without width.</summary>
     public static double AspectRatio(double pageWidth, double pageHeight) =>
         pageWidth > 0 ? pageHeight / pageWidth : FallbackAspectRatio;

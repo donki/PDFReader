@@ -280,6 +280,172 @@ public sealed class ReaderPageCaseTests : IDisposable
     }
 
     [Fact]
+    public async Task RotationWhileAPageIsBeingDrawn_DrawsAgainAtTheNewSize()
+    {
+        var (reader, _) = await OpenAsync();
+        _h.Pdf.Document.RenderDelay = TimeSpan.FromMilliseconds(500);
+
+        Ui.Field<Button>(reader, "NextButton").SendClicked();
+        Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 816, 616);   // gira a medio dibujo
+
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered.Count == 3 && Idle(reader));
+        var (page, width, _) = _h.Pdf.Document.Rendered[^1];
+        Assert.Equal(1, page);   // la pagina a la que se iba, no la anterior
+        var density = _h.Display.MainDisplayInfo.Density;
+        Assert.Equal((int)Math.Round(600 / (842.0 / 595) * density), width);
+    }
+
+    [Fact]
+    public async Task FullZoom_IsDrawnAtFullZoomResolution_AndOnlyTheVisibleLayerKeepsItsImage()
+    {
+        var (reader, _) = await OpenAsync();
+        var shown = new Dictionary<Image, byte[]?>();
+        AppPlatform.SetPageImageAsync = (image, png) => { shown[image] = png; return Task.CompletedTask; };
+        var fitWidth = _h.Pdf.Document.Rendered[0].Width;
+
+        Ui.Call(reader, "SetZoom", 4.0);
+
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered.Count == 2 && Idle(reader));
+        Assert.Equal(fitWidth * 4, _h.Pdf.Document.Rendered[1].Width);
+        Assert.NotNull(shown[Ui.Field<Image>(reader, "_frontLayer")]);
+        Assert.Null(shown[Ui.Field<Image>(reader, "_backLayer")]);
+    }
+
+    /// <summary>Lector en una tableta apaisada (1280 x 600 dips utiles), con la opcion de ajuste elegida.</summary>
+    private async Task<ReaderPage> LandscapeAsync(int option)
+    {
+        var (reader, _) = await OpenAsync();
+        Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 1296, 616);
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered.Count == 2 && Idle(reader));
+
+        AppPlatform.Choose = (_, _, _, options) => Task.FromResult<string?>(options[option]);
+        Ui.Field<Button>(reader, "FitButton").SendClicked();
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered.Count == 3 && Idle(reader));   // el afinado
+        return reader;
+    }
+
+    private static double ShownWidth(ReaderPage reader)
+    {
+        var container = Ui.Field<Grid>(reader, "PageContainer");
+        return container.WidthRequest * container.Scale;
+    }
+
+    [Fact]
+    public async Task FitToWidth_FillsTheWidth_StartsAtTheTop_AndDragsDownOrTurnsThePage()
+    {
+        var reader = await LandscapeAsync(1);
+        var container = Ui.Field<Grid>(reader, "PageContainer");
+
+        Assert.Equal(1280, ShownWidth(reader), 1.0);
+        Assert.Equal(1280 * _h.Display.MainDisplayInfo.Density, _h.Pdf.Document.Rendered[^1].Width, 2.0);
+        var top = container.TranslationY;
+        Assert.True(top > 0);
+
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Started, 1));
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Running, 1, 0, -200));
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Completed, 1));
+        Assert.Equal(top - 200, container.TranslationY, 1.0);
+
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Started, 2));
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Running, 2, -200, 5));
+        Assert.Equal(0, container.TranslationX, 1.0);
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Completed, 2));
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered[^1].Page == 1 && Idle(reader));
+        Assert.Equal(top, container.TranslationY, 1.0);   // la siguiente empieza por arriba
+        Assert.Equal(1280, ShownWidth(reader), 1.0);
+    }
+
+    [Fact]
+    public async Task ActualSize_Is100Percent_AndZoomingByHandMovesThePercentage()
+    {
+        var reader = await LandscapeAsync(2);
+        var label = Ui.Field<Label>(reader, "ZoomLabel");
+
+        Assert.Equal(_h.Localization.Format("zoom_percent", 100), label.Text);
+        Assert.Equal(595 * 160 / 72.0, ShownWidth(reader), 1.0);
+
+        Ui.Field<Button>(reader, "ZoomOutButton").SendClicked();
+        Assert.Equal(_h.Localization.Format("zoom_percent", 74), label.Text);
+
+        Ui.Call(reader, "OnDoubleTapped", null, new TappedEventArgs(null));   // vuelve al ajuste elegido
+        Assert.Equal(_h.Localization.Format("zoom_percent", 100), label.Text);
+    }
+
+    [Fact]
+    public async Task TheFitIsMarkedInTheMenu_AndRemembered_AndCancellingChangesNothing()
+    {
+        var reader = await LandscapeAsync(1);
+        string[] shown = [];
+        AppPlatform.Choose = (_, _, _, options) => { shown = options; return Task.FromResult<string?>(null); };
+
+        Ui.Field<Button>(reader, "FitButton").SendClicked();
+
+        Assert.Equal(new[] { false, true, false }, shown.Select(o => o.StartsWith('✓')));
+        Assert.Equal(1280, ShownWidth(reader), 1.0);
+
+        var (other, _, _) = await PushAsync();
+        Assert.Equal(PageFit.Width, Ui.Field<PageFit>(other, "_fit"));
+    }
+
+    [Fact]
+    public async Task Rotating_KeepsTheFit()
+    {
+        var reader = await LandscapeAsync(1);
+
+        Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 816, 1216);
+
+        await Eventually.TrueAsync(() => _h.Pdf.Document.Rendered.Count == 4 && Idle(reader));
+        Assert.Equal(800, ShownWidth(reader), 1.0);
+    }
+
+    [Fact]
+    public async Task Immersive_LeavesOnlyTheNavigation_AndBackLeavesIt()
+    {
+        var (reader, _) = await OpenAsync();
+        var fullScreen = new List<bool>();
+        AppPlatform.SetFullScreen = fullScreen.Add;
+
+        Ui.Field<Button>(reader, "ImmersiveButton").SendClicked();
+        Assert.False(NavigationPage.GetHasNavigationBar(reader));
+        Assert.False(Ui.Field<Grid>(reader, "ZoomTools").IsVisible);
+        Assert.True(Ui.Field<Grid>(reader, "NavigationTools").IsVisible);
+        Assert.True(Ui.Field<Button>(reader, "ExitImmersiveButton").IsVisible);
+
+        Assert.True(reader.SendBackButtonPressed());
+        Assert.True(NavigationPage.GetHasNavigationBar(reader));
+        Assert.True(Ui.Field<Grid>(reader, "ZoomTools").IsVisible);
+
+        Ui.Field<Button>(reader, "ImmersiveButton").SendClicked();
+        Ui.Field<Button>(reader, "ExitImmersiveButton").SendClicked();
+        Assert.Equal(new[] { true, false, true, false }, fullScreen);
+    }
+
+    [Fact]
+    public async Task Toolbar_TakesTwoRowsOnAPhone_AndOneWhenWide()
+    {
+        var (reader, _) = await OpenAsync();
+        var zoomTools = Ui.Field<Grid>(reader, "ZoomTools");
+        Assert.Equal(1, Grid.GetRow(zoomTools));
+
+        Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 900, 600);
+
+        Assert.Equal(0, Grid.GetRow(zoomTools));
+    }
+
+    [Fact]
+    public async Task SearchHit_IsBroughtIntoView_WhenThePageDoesNotFit()
+    {
+        var reader = await LandscapeAsync(1);
+        _h.Pdf.Document.Matches = (page, _) => page == 0 ? [new PdfTextMatch(0, 0.1, 0.9, 0.2, 0.92)] : [];
+        Ui.Field<Entry>(reader, "SearchEntry").Text = "final";
+
+        Ui.Call(reader, "OnSearchSubmitted", null, EventArgs.Empty);
+
+        // La mitad de abajo de la pagina
+        await Eventually.TrueAsync(() => Ui.Field<Grid>(reader, "PageContainer").TranslationY < 0);
+    }
+
+    [Fact]
     public async Task DisplayWithoutDensity_DrawsAtOnePixelPerDip()
     {
         var (reader, _) = await OpenAsync();

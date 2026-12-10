@@ -22,14 +22,13 @@ public partial class ReaderPage : ContentPage
     private const double DoubleTapZoom = 2.0;
     private const double FallbackWidthDips = 360;
 
-    /// <summary>
-    /// Rasterizing beyond this factor buys detail the screen cannot show while the bitmap, and the
-    /// cost of encoding it, keep growing with the square of the factor.
-    /// </summary>
-    private const double MaxRenderScale = 3.0;
+    /// <summary>Below this width (phones held upright) the toolbar takes two rows.</summary>
+    private const double SingleRowToolbarWidth = 560;
+
+    private const string FitPreferenceKey = "reader_page_fit";
 
     /// <summary>A re-render only pays for itself once the zoom has moved enough to be noticeable.</summary>
-    private const double RenderScaleTolerance = 0.25;
+    private const double RenderScaleTolerance = 0.05;
 
     private static readonly TimeSpan RenderSettleDelay = TimeSpan.FromMilliseconds(250);
 
@@ -44,18 +43,29 @@ public partial class ReaderPage : ContentPage
 
     private readonly SemaphoreSlim _renderGate = new(1, 1);
 
-    // The aspect ratio of a page never changes, and asking for it opens the page: ask once.
-    private readonly Dictionary<int, double> _aspectRatios = [];
+    // The size of a page never changes, and asking for it opens the page: ask once.
+    private readonly Dictionary<int, (double Width, double Height)> _pageSizes = [];
 
     private IPdfDocument? _document;
     private int _pageIndex;
+
+    /// <summary>Scale of the page over its whole-page layout, not the percentage shown (<see cref="UpdateZoomLabel"/>).</summary>
     private double _zoom = MinZoom;
+
+    /// <summary>Fit chosen by the user. It rules, page after page and after a rotation, until they zoom by hand.</summary>
+    private PageFit _fit;
+    private bool _zoomedByHand;
+    private bool _immersive;
 
     /// <summary>Factor the bitmap currently on screen was rasterized at.</summary>
     private double _renderedScale = MinZoom;
 
     private double _pageWidthDips;
     private double _pageHeightDips;
+    private double _pageWidthPoints;
+
+    /// <summary>How far the page could be moved up or down when it was last placed.</summary>
+    private double _maxTranslationY;
 
     private double _pinchStartZoom = MinZoom;
     private double _pinchScale = 1.0;
@@ -70,6 +80,12 @@ public partial class ReaderPage : ContentPage
     private Image _backLayer = null!;
 
     private CancellationTokenSource? _renderSettle;
+
+    /// <summary>
+    /// Silent render asked for while another was in flight; it runs when that one ends. Without a
+    /// page it means the one on screen by then, which may not be the one there was when it was asked.
+    /// </summary>
+    private (int? PageIndex, bool ResetView)? _pendingRender;
 
     private IReadOnlyList<PdfTextMatch> _matches = [];
     private int _matchIndex = -1;
@@ -106,6 +122,18 @@ public partial class ReaderPage : ContentPage
         // La barra de navegacion es del indigo de la marca en los dos temas: icono claro siempre.
         ShareToolbarItem.IconImageSource = "ic_share_dark.png";
         _pageIndex = Math.Max(0, entry.LastPageIndex);
+        _fit = Enum.TryParse<PageFit>(Preferences.Default.Get(FitPreferenceKey, string.Empty), out var fit) ? fit : PageFit.WholePage;
+
+        // Icon-only buttons: the screen reader needs the words.
+        SemanticProperties.SetDescription(PreviousButton, _localization["previous_page"]);
+        SemanticProperties.SetDescription(NextButton, _localization["next_page"]);
+        SemanticProperties.SetDescription(ZoomOutButton, _localization["zoom_out"]);
+        SemanticProperties.SetDescription(ZoomInButton, _localization["zoom_in"]);
+        SemanticProperties.SetDescription(FitButton, _localization["zoom_fit"]);
+        SemanticProperties.SetDescription(ImmersiveButton, _localization["immersive_on"]);
+        SemanticProperties.SetDescription(ExitImmersiveButton, _localization["immersive_off"]);
+        SemanticProperties.SetDescription(SearchButton, _localization["search"]);
+        ArrangeToolbar();
 
         // The viewport changes size on rotation or in split screen; the page must follow. Debounced, because a drag
         // fires this for every pixel and each render is a full page rasterisation.
@@ -124,6 +152,7 @@ public partial class ReaderPage : ContentPage
             return;
 
         _firstLayout.TrySetResult();
+        ArrangeToolbar();
         if (_document is null)
             return;
 
@@ -189,7 +218,7 @@ public partial class ReaderPage : ContentPage
             return;
         }
 
-        await ShowPageAsync(_pageIndex);
+        await ShowPageAsync(_pageIndex, resetView: true);
     }
 
     /// <summary>
@@ -244,6 +273,7 @@ public partial class ReaderPage : ContentPage
         _searchCancellation = null;
 
         CancelSettleRender();
+        SetImmersive(false);
 
         // The reader never pushes another page, so leaving means the document is no longer needed.
         _document?.Dispose();
@@ -261,7 +291,13 @@ public partial class ReaderPage : ContentPage
             return;
 
         if (!await _renderGate.WaitAsync(TimeSpan.Zero))
-            return; // A render is already in flight; the user's next tap will still be honoured.
+        {
+            // A render is already in flight. A tap is dropped (the user's next one will be honoured),
+            // but nobody repeats a rotation or a sharpening pass: losing it leaves the page blurry.
+            if (silent)
+                _pendingRender = (pageIndex == _pageIndex ? null : pageIndex, resetView);
+            return;
+        }
 
         var busy = new CancellationTokenSource();
         if (!silent)
@@ -269,16 +305,23 @@ public partial class ReaderPage : ContentPage
 
         try
         {
-            var aspectRatio = await GetAspectRatioAsync(pageIndex);
-            var fitWidthDips = GetFitWidthDips(aspectRatio);
+            var pageSize = await GetPageSizeAsync(pageIndex);
+            var aspectRatio = PdfPageMath.AspectRatio(pageSize.Width, pageSize.Height);
             var density = AppPlatform.DeviceDisplay.MainDisplayInfo.Density;
             if (density <= 0)
                 density = 1;
 
+            // Whole pixels, so that without zoom the bitmap and the view match one to one: stretching
+            // the page by a single pixel is enough to smudge small text on a low density tablet.
+            var fitWidthPixels = Math.Round(GetFitWidthDips(aspectRatio) * density);
+            var fitWidthDips = fitWidthPixels / density;
+            var fitHeightDips = Math.Round(fitWidthPixels * aspectRatio) / density;
+
             // The page keeps its layout size at every zoom level; only the resolution of the
-            // bitmap behind it follows the zoom, and only up to MaxRenderScale.
-            var renderScale = Math.Clamp(_zoom, MinZoom, MaxRenderScale);
-            var targetPixels = (int)Math.Round(fitWidthDips * density * renderScale);
+            // bitmap behind it follows the zoom. PdfPageMath.ScalePage keeps its memory in bounds.
+            var zoom = _zoomedByHand ? _zoom : ZoomFor(_fit, fitWidthDips, pageSize.Width);
+            var renderScale = Math.Max(zoom, MinZoom);
+            var targetPixels = (int)Math.Round(fitWidthPixels * renderScale);
 
             var png = await _document.RenderPageAsync(pageIndex, targetPixels, _matches);
 
@@ -289,37 +332,43 @@ public partial class ReaderPage : ContentPage
             // a blurry scaled page to a sharp one, the fade reads as a gentle refocus.
             // ZIndex, not declaration order, keeps the incoming layer on top across the A/B swap.
             _backLayer.Opacity = 0;
-            _backLayer.Source = ImageSource.FromStream(() => new MemoryStream(png));
             _backLayer.ZIndex = 1;
             _frontLayer.ZIndex = 0;
             _backLayer.IsVisible = true;
+            await AppPlatform.SetPageImageAsync(_backLayer, png);
 
-            // Give the new bitmap time to decode while still invisible, then fade it in. The old
-            // layer is untouched underneath the whole time. Retardos reducidos para que el cambio
-            // de página se sienta más ágil (antes 120+90 ms ≈ 210 ms de animación por página).
-            await Task.Delay(45);
+            // The new bitmap is already decoded and in place, still invisible: fade it in. The old
+            // layer is untouched underneath the whole time.
             await AppPlatform.FadeInAsync(_backLayer);
 
             _frontLayer.IsVisible = false;
             _frontLayer.Opacity = 1; // restore for its next turn as the back layer
             (_frontLayer, _backLayer) = (_backLayer, _frontLayer);
+            await AppPlatform.SetPageImageAsync(_backLayer, null); // a zoomed page takes up to 48 MB
 
             PageContainer.WidthRequest = fitWidthDips;
-            PageContainer.HeightRequest = fitWidthDips * aspectRatio;
+            PageContainer.HeightRequest = fitHeightDips;
 
+            // Rotating keeps the place: what was at the top stays at the top.
+            var place = VerticalPlace();
+
+            _pageWidthPoints = pageSize.Width;
             _pageWidthDips = fitWidthDips;
-            _pageHeightDips = fitWidthDips * aspectRatio;
+            _pageHeightDips = fitHeightDips;
             _renderedScale = renderScale;
             _pageIndex = pageIndex;
 
+            if (!_zoomedByHand)
+                _zoom = CurrentFitZoom(_fit);
+
             if (resetView)
-            {
-                PageContainer.TranslationX = 0;
-                PageContainer.TranslationY = 0;
-            }
+                PlacePage();
+            else
+                PageContainer.TranslationY = place * MaxTranslation().Y;
 
             ApplyTransform();
             UpdateToolbar();
+            ScheduleSettleRender(); // the zoom may have moved while this one was being drawn
 
             await _library.TouchAsync(_entry, _pageIndex);
         }
@@ -334,6 +383,12 @@ public partial class ReaderPage : ContentPage
             busy.Dispose();
             SetBusy(false);
             _renderGate.Release();
+        }
+
+        if (_pendingRender is { } pending)
+        {
+            _pendingRender = null;
+            await ShowPageAsync(pending.PageIndex ?? _pageIndex, pending.ResetView, silent: true);
         }
     }
 
@@ -358,15 +413,35 @@ public partial class ReaderPage : ContentPage
         });
     }
 
-    private async Task<double> GetAspectRatioAsync(int pageIndex)
+    private async Task<(double Width, double Height)> GetPageSizeAsync(int pageIndex)
     {
-        if (_aspectRatios.TryGetValue(pageIndex, out var cached))
+        if (_pageSizes.TryGetValue(pageIndex, out var cached))
             return cached;
 
-        var aspectRatio = await _document!.GetPageAspectRatioAsync(pageIndex);
-        _aspectRatios[pageIndex] = aspectRatio;
-        return aspectRatio;
+        return _pageSizes[pageIndex] = await _document!.GetPageSizeAsync(pageIndex);
     }
+
+    /// <summary>Zoom that gives a fit to a page laid out <paramref name="fitWidthDips"/> wide.</summary>
+    private double ZoomFor(PageFit fit, double fitWidthDips, double pageWidthPoints)
+    {
+        if (fitWidthDips <= 0)
+            return MinZoom; // Nothing on screen yet.
+
+        return fit switch
+        {
+            PageFit.Width => GetAvailableWidthDips() / fitWidthDips,
+            PageFit.ActualSize when pageWidthPoints > 0 => pageWidthPoints * PdfPageMath.DipsPerPoint / fitWidthDips,
+            _ => MinZoom
+        };
+    }
+
+    private double CurrentFitZoom(PageFit fit) => ZoomFor(fit, _pageWidthDips, _pageWidthPoints);
+
+    // Every fit must be within reach, also on a page smaller than the screen or on a phone on its side.
+    private double LowestZoom => Math.Min(MinZoom, CurrentFitZoom(PageFit.ActualSize));
+
+    private double HighestZoom => Math.Max(
+        MaxZoom, Math.Max(CurrentFitZoom(PageFit.Width) * DoubleTapZoom, CurrentFitZoom(PageFit.ActualSize)));
 
     /// <summary>Applies the current zoom as a view transform and keeps the page within reach.</summary>
     private void ApplyTransform()
@@ -381,16 +456,42 @@ public partial class ReaderPage : ContentPage
     /// </summary>
     private void ClampTranslation()
     {
-        var viewportWidth = Viewport.Width - 16;   // minus Viewport padding
-        var viewportHeight = Viewport.Height - 16;
-        if (viewportWidth <= 0 || viewportHeight <= 0)
-            return;
-
-        var maxX = Math.Max(0, (_pageWidthDips * _zoom - viewportWidth) / 2);
-        var maxY = Math.Max(0, (_pageHeightDips * _zoom - viewportHeight) / 2);
+        var (maxX, maxY) = MaxTranslation();
+        _maxTranslationY = maxY;
 
         PageContainer.TranslationX = Math.Clamp(PageContainer.TranslationX, -maxX, maxX);
         PageContainer.TranslationY = Math.Clamp(PageContainer.TranslationY, -maxY, maxY);
+    }
+
+    private (double X, double Y) MaxTranslation()
+    {
+        var viewportWidth = Viewport.Width - 16;   // minus Viewport padding
+        var viewportHeight = Viewport.Height - 16;
+        if (viewportWidth <= 0 || viewportHeight <= 0)
+            return (0, 0);
+
+        return (Math.Max(0, (_pageWidthDips * _zoom - viewportWidth) / 2),
+                Math.Max(0, (_pageHeightDips * _zoom - viewportHeight) / 2));
+    }
+
+    /// <summary>A page no wider than the viewport leaves the horizontal drag free for turning pages.</summary>
+    private bool OverflowsWidth => MaxTranslation().X > 1;
+
+    /// <summary>Where the page is vertically: 1 at its top, -1 at its bottom. One that fits counts as at its top.</summary>
+    private double VerticalPlace() => _maxTranslationY > 1 ? PageContainer.TranslationY / _maxTranslationY : 1;
+
+    /// <summary>Starts a page from its top, or with the current search hit in view if it is on it.</summary>
+    private void PlacePage()
+    {
+        PageContainer.TranslationX = 0;
+        PageContainer.TranslationY = MaxTranslation().Y;
+
+        if (_matchIndex < 0 || _matchIndex >= _matches.Count || _matches[_matchIndex].PageIndex != _pageIndex)
+            return;
+
+        var match = _matches[_matchIndex];
+        PageContainer.TranslationX = (0.5 - (match.Left + match.Right) / 2) * _pageWidthDips * _zoom;
+        PageContainer.TranslationY = (0.5 - (match.Top + match.Bottom) / 2) * _pageHeightDips * _zoom;
     }
 
     /// <summary>
@@ -428,8 +529,79 @@ public partial class ReaderPage : ContentPage
         PageLabel.Text = _localization.Format("reader_page_of", _pageIndex + 1, pageCount);
         PreviousButton.IsEnabled = _pageIndex > 0;
         NextButton.IsEnabled = _pageIndex < pageCount - 1;
-        ZoomOutButton.IsEnabled = _zoom > MinZoom;
-        ZoomInButton.IsEnabled = _zoom < MaxZoom;
+        ZoomOutButton.IsEnabled = _zoom > LowestZoom;
+        ZoomInButton.IsEnabled = _zoom < HighestZoom;
+        UpdateZoomLabel();
+    }
+
+    /// <summary>Zoom over the size on paper, as in any PDF reader: 100 % is the actual size.</summary>
+    private void UpdateZoomLabel()
+    {
+        var actual = CurrentFitZoom(PageFit.ActualSize);
+        ZoomLabel.Text = _localization.Format("zoom_percent", Math.Round(_zoom / actual * 100));
+    }
+
+    /// <summary>One row when there is room for it, two on a phone held upright, and only the navigation when immersive.</summary>
+    private void ArrangeToolbar()
+    {
+        var singleRow = Viewport.Width >= SingleRowToolbarWidth;
+
+        Grid.SetColumnSpan(NavigationTools, singleRow ? 1 : 2);
+        NavigationTools.HorizontalOptions = singleRow && !_immersive ? LayoutOptions.Start : LayoutOptions.Fill;
+
+        Grid.SetRow(ZoomTools, singleRow ? 0 : 1);
+        Grid.SetColumn(ZoomTools, singleRow ? 1 : 0);
+        Grid.SetColumnSpan(ZoomTools, singleRow ? 1 : 2);
+
+        ZoomTools.IsVisible = !_immersive;
+        ExitImmersiveButton.IsVisible = _immersive;
+        ToolbarCard.HorizontalOptions = _immersive ? LayoutOptions.Center : LayoutOptions.Fill;
+    }
+
+    private void OnImmersiveClicked(object? sender, EventArgs e) => SetImmersive(true);
+
+    private void OnExitImmersiveClicked(object? sender, EventArgs e) => SetImmersive(false);
+
+    /// <summary>
+    /// Immersive reading: the page takes the whole screen, with no title bar or system bars, and only
+    /// the page navigation stays. The viewport grows, and that alone makes the page be drawn again.
+    /// </summary>
+    private void SetImmersive(bool on)
+    {
+        if (_immersive == on)
+            return;
+
+        _immersive = on;
+        NavigationPage.SetHasNavigationBar(this, !on);
+        AppPlatform.SetFullScreen(on);
+        ArrangeToolbar();
+    }
+
+    private async void OnFitTapped(object? sender, EventArgs e)
+    {
+        PageFit[] fits = [PageFit.WholePage, PageFit.Width, PageFit.ActualSize];
+        string[] names = [_localization["fit_page"], _localization["fit_width"], _localization["fit_actual"]];
+        var options = fits.Select((fit, i) => !_zoomedByHand && fit == _fit ? "✓  " + names[i] : names[i]).ToArray();
+
+        var chosen = Array.IndexOf(options, await AppPlatform.Choose(this, _localization["zoom_fit"], _localization["cancel"], options));
+        if (chosen >= 0)
+            SetFit(fits[chosen]);
+    }
+
+    private void SetFit(PageFit fit)
+    {
+        _fit = fit;
+        _zoomedByHand = false;
+        Preferences.Default.Set(FitPreferenceKey, fit.ToString());
+
+        var place = VerticalPlace();
+        _zoom = CurrentFitZoom(fit);
+        PageContainer.TranslationX = 0;
+        PageContainer.TranslationY = place * MaxTranslation().Y;
+
+        ApplyTransform();
+        UpdateToolbar();
+        ScheduleSettleRender();
     }
 
     private async void OnPreviousClicked(object? sender, EventArgs e)
@@ -448,8 +620,15 @@ public partial class ReaderPage : ContentPage
 
     private void OnZoomOutClicked(object? sender, EventArgs e) => SetZoom(_zoom / ZoomStep);
 
-    private void OnDoubleTapped(object? sender, TappedEventArgs e) =>
-        SetZoom(_zoom > MinZoom + 0.01 ? MinZoom : DoubleTapZoom);
+    /// <summary>Goes back to the chosen fit, or doubles it when the page is already there.</summary>
+    private void OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        var fitZoom = CurrentFitZoom(_fit);
+        if (Math.Abs(_zoom - fitZoom) > 0.01)
+            SetFit(_fit);
+        else
+            SetZoom(fitZoom * DoubleTapZoom);
+    }
 
     /// <summary>
     /// Moves the zoom without touching the bitmap: the change lands on screen immediately and a
@@ -457,18 +636,12 @@ public partial class ReaderPage : ContentPage
     /// </summary>
     private void SetZoom(double zoom)
     {
-        var clamped = Math.Clamp(zoom, MinZoom, MaxZoom);
+        var clamped = Math.Clamp(zoom, LowestZoom, HighestZoom);
         if (Math.Abs(clamped - _zoom) < 0.01)
             return;
 
         _zoom = clamped;
-
-        if (_zoom <= MinZoom + 0.01)
-        {
-            // Back to fit: the page is fully visible again, so any pan is stale.
-            PageContainer.TranslationX = 0;
-            PageContainer.TranslationY = 0;
-        }
+        _zoomedByHand = true;
 
         ApplyTransform();
         UpdateToolbar();
@@ -490,8 +663,10 @@ public partial class ReaderPage : ContentPage
                 // so it has to be accumulated. Multiplying the starting zoom by it directly left
                 // the preview pinned at roughly 1x and made the gesture look like it did nothing.
                 _pinchScale *= e.Scale;
-                _zoom = Math.Clamp(_pinchStartZoom * _pinchScale, MinZoom, MaxZoom);
+                _zoom = Math.Clamp(_pinchStartZoom * _pinchScale, LowestZoom, HighestZoom);
+                _zoomedByHand = true;
                 ApplyTransform();
+                UpdateZoomLabel();
                 break;
 
             case GestureStatus.Completed:
@@ -520,21 +695,18 @@ public partial class ReaderPage : ContentPage
                 _panLastTotalX = e.TotalX;
                 _panLastTotalY = e.TotalY;
 
-                // Con zoom, arrastrar mueve la pagina. Sin zoom no se mueve (se reserva para pasar pagina).
-                if (_zoom > MinZoom + 0.01)
-                {
-                    PageContainer.TranslationX = _panStartX + e.TotalX;
-                    PageContainer.TranslationY = _panStartY + e.TotalY;
-                    ClampTranslation();
-                }
+                // Arrastrar mueve la pagina por donde no cabe; por donde cabe, ClampTranslation la deja quieta.
+                PageContainer.TranslationX = _panStartX + e.TotalX;
+                PageContainer.TranslationY = _panStartY + e.TotalY;
+                ClampTranslation();
                 break;
 
             case GestureStatus.Completed:
             case GestureStatus.Canceled:
-                // Sin zoom, un arrastre horizontal claro cambia de pagina. Se hace aqui, sobre el
+                // Si la pagina cabe a lo ancho, un arrastre horizontal claro la cambia. Se hace aqui, sobre el
                 // propio Pan, porque en Android un SwipeGestureRecognizer que convive con el Pan no
                 // llega a dispararse (el Pan consume los eventos tactiles).
-                if (_zoom <= MinZoom + 0.01)
+                if (!OverflowsWidth)
                 {
                     const double threshold = 55; // dips minimos de arrastre horizontal
                     if (Math.Abs(_panLastTotalX) > threshold &&
@@ -560,7 +732,7 @@ public partial class ReaderPage : ContentPage
     {
         CancelSettleRender();
 
-        var wanted = Math.Clamp(_zoom, MinZoom, MaxRenderScale);
+        var wanted = Math.Max(_zoom, MinZoom);
         if (Math.Abs(wanted - _renderedScale) < RenderScaleTolerance)
             return;
 
@@ -623,14 +795,19 @@ public partial class ReaderPage : ContentPage
     }
 
     /// <summary>
-    /// Atras en el lector (Mobile 7): con el buscador abierto, primero lo cierra; si no, vuelve a la
-    /// biblioteca (lo desapila la NavigationPage). Si el PDF lo mando otra app, vuelve a ella.
+    /// Atras en el lector (Mobile 7): con el buscador abierto, primero lo cierra; en lectura inmersiva
+    /// sale de ella; si no, vuelve a la biblioteca (lo desapila la NavigationPage). Si el PDF lo mando otra app, vuelve a ella.
     /// </summary>
     protected override bool OnBackButtonPressed()
     {
         if (SearchBar.IsVisible)
         {
             OnCloseSearchClicked(this, EventArgs.Empty);
+            return true;
+        }
+        if (_immersive)
+        {
+            SetImmersive(false);
             return true;
         }
         return AppPlatform.ReturnToCaller() || base.OnBackButtonPressed();

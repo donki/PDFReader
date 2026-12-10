@@ -60,8 +60,8 @@ public interface IPdfDocument : IDisposable
     /// </summary>
     bool SupportsTextSearch { get; }
 
-    /// <summary>Height divided by width for the given page, used to size the view before rendering.</summary>
-    Task<double> GetPageAspectRatioAsync(int pageIndex);
+    /// <summary>Size of the given page in points (1/72 inch), used to size the view before rendering.</summary>
+    Task<(double Width, double Height)> GetPageSizeAsync(int pageIndex);
 
     /// <summary>
     /// Renders a page as a PNG image scaled to <paramref name="targetWidthPixels"/> wide, painting

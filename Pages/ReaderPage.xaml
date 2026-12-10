@@ -105,54 +105,90 @@
                    HorizontalOptions="Center" />
         </VerticalStackLayout>
 
-        <!-- Barra de herramientas -->
+        <!-- Barra de herramientas: en una fila si hay ancho (tableta, apaisado) y en dos si no; lo
+             decide ArrangeToolbar. En lectura inmersiva solo queda el grupo de navegacion. -->
         <Border Grid.Row="2"
+                x:Name="ToolbarCard"
                 Style="{StaticResource Card}"
                 Margin="8,4,8,8">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto"
-                  Padding="6,4"
-                  ColumnSpacing="2">
+            <Grid RowDefinitions="Auto,Auto"
+                  ColumnDefinitions="*,Auto"
+                  Padding="6,4">
 
-                <Button Grid.Column="0"
-                        x:Name="PreviousButton"
-                        ImageSource="{AppThemeBinding Light=ic_chevron_left.png, Dark=ic_chevron_left_dark.png}"
-                        Style="{StaticResource ReaderToolButton}"
-                        Clicked="OnPreviousClicked" />
+                <Grid x:Name="NavigationTools"
+                      ColumnDefinitions="Auto,*,Auto,Auto"
+                      ColumnSpacing="2">
+                    <Button Grid.Column="0"
+                            x:Name="PreviousButton"
+                            ImageSource="{AppThemeBinding Light=ic_chevron_left.png, Dark=ic_chevron_left_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnPreviousClicked" />
+                    <Label Grid.Column="1"
+                           x:Name="PageLabel"
+                           Style="{StaticResource BodyText}"
+                           FontSize="13"
+                           MinimumWidthRequest="90"
+                           LineBreakMode="NoWrap"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnGoToPageTapped" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                    <Button Grid.Column="2"
+                            x:Name="NextButton"
+                            ImageSource="{AppThemeBinding Light=ic_chevron_right.png, Dark=ic_chevron_right_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnNextClicked" />
+                    <Button Grid.Column="3"
+                            x:Name="ExitImmersiveButton"
+                            ImageSource="{AppThemeBinding Light=ic_fullscreen_exit.png, Dark=ic_fullscreen_exit_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            IsVisible="False"
+                            Clicked="OnExitImmersiveClicked" />
+                </Grid>
 
-                <Button Grid.Column="1"
-                        x:Name="ZoomOutButton"
-                        ImageSource="{AppThemeBinding Light=ic_minus.png, Dark=ic_minus_dark.png}"
-                        Style="{StaticResource ReaderToolButton}"
-                        Clicked="OnZoomOutClicked" />
-
-                <Label Grid.Column="2"
-                       x:Name="PageLabel"
-                       Style="{StaticResource BodyText}"
-                       FontSize="13"
-                       HorizontalTextAlignment="Center"
-                       VerticalTextAlignment="Center">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnGoToPageTapped" />
-                    </Label.GestureRecognizers>
-                </Label>
-
-                <Button Grid.Column="3"
-                        x:Name="ZoomInButton"
-                        ImageSource="{AppThemeBinding Light=ic_plus.png, Dark=ic_plus_dark.png}"
-                        Style="{StaticResource ReaderToolButton}"
-                        Clicked="OnZoomInClicked" />
-
-                <Button Grid.Column="4"
-                        x:Name="NextButton"
-                        ImageSource="{AppThemeBinding Light=ic_chevron_right.png, Dark=ic_chevron_right_dark.png}"
-                        Style="{StaticResource ReaderToolButton}"
-                        Clicked="OnNextClicked" />
-
-                <Button Grid.Column="5"
-                        x:Name="SearchButton"
-                        ImageSource="{AppThemeBinding Light=ic_search.png, Dark=ic_search_dark.png}"
-                        Style="{StaticResource ReaderToolButton}"
-                        Clicked="OnSearchClicked" />
+                <Grid x:Name="ZoomTools"
+                      ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto"
+                      ColumnSpacing="2">
+                    <Button Grid.Column="0"
+                            x:Name="ZoomOutButton"
+                            ImageSource="{AppThemeBinding Light=ic_minus.png, Dark=ic_minus_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnZoomOutClicked" />
+                    <Label Grid.Column="1"
+                           x:Name="ZoomLabel"
+                           Style="{StaticResource BodyText}"
+                           FontSize="13"
+                           MinimumWidthRequest="56"
+                           LineBreakMode="NoWrap"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnFitTapped" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                    <Button Grid.Column="2"
+                            x:Name="ZoomInButton"
+                            ImageSource="{AppThemeBinding Light=ic_plus.png, Dark=ic_plus_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnZoomInClicked" />
+                    <Button Grid.Column="3"
+                            x:Name="FitButton"
+                            ImageSource="{AppThemeBinding Light=ic_fit.png, Dark=ic_fit_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnFitTapped" />
+                    <Button Grid.Column="4"
+                            x:Name="ImmersiveButton"
+                            ImageSource="{AppThemeBinding Light=ic_fullscreen.png, Dark=ic_fullscreen_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnImmersiveClicked" />
+                    <Button Grid.Column="5"
+                            x:Name="SearchButton"
+                            ImageSource="{AppThemeBinding Light=ic_search.png, Dark=ic_search_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnSearchClicked" />
+                </Grid>
             </Grid>
         </Border>
 

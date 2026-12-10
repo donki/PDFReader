@@ -41,8 +41,26 @@ public static class AppPlatform
         (page, title, message, accept, cancel, initial, placeholder) =>
             SocShared.ModernDialog.PromptAsync(page, title, message, accept, cancel, initial, placeholder);
 
+    /// <summary>Lista de opciones con el dialogo moderno (pagina, titulo, cancelar, opciones): la elegida o null.</summary>
+    public static Func<Page, string, string, string[], Task<string?>> Choose { get; set; } =
+        (page, title, cancel, options) => SocShared.ModernDialog.ActionSheetAsync(page, title, cancel, options);
+
+    /// <summary>Oculta o devuelve las barras del sistema (lectura inmersiva). Lo pone MainActivity.</summary>
+    public static Action<bool> SetFullScreen { get; set; } = _ => { };
+
     /// <summary>Fundido de entrada de la pagina recien dibujada (las animaciones necesitan dispositivo).</summary>
     public static Func<VisualElement, Task> FadeInAsync { get; set; } = view => view.FadeToAsync(1, 60, Easing.CubicOut);
+
+    /// <summary>
+    /// Pone el PNG de una pagina en su capa, o la vacia con null. MainActivity lo cambia en Android:
+    /// el cargador de imagenes de MAUI reduce el dibujo al tamaño de la vista y el zoom, que es una
+    /// transformacion de esa vista, se veria siempre borroso.
+    /// </summary>
+    public static Func<Image, byte[]?, Task> SetPageImageAsync { get; set; } = (image, png) =>
+    {
+        image.Source = png is null ? null : ImageSource.FromStream(() => new MemoryStream(png));
+        return Task.CompletedTask;
+    };
 
     /// <summary>Ejecuta en el hilo principal sin esperar.</summary>
     public static Action<Action> BeginInvokeOnMainThread { get; set; } = MainThread.BeginInvokeOnMainThread;

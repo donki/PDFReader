@@ -94,6 +94,16 @@ public sealed class FakeDeviceDisplay : IDeviceDisplay
     public event EventHandler<DisplayInfoChangedEventArgs>? MainDisplayInfoChanged { add { } remove { } }
 }
 
+public static class PdfDocumentTestExtensions
+{
+    /// <summary>La proporcion de la pagina tal como la calcula el lector.</summary>
+    public static async Task<double> GetPageAspectRatioAsync(this IPdfDocument document, int pageIndex)
+    {
+        var (width, height) = await document.GetPageSizeAsync(pageIndex);
+        return PdfPageMath.AspectRatio(width, height);
+    }
+}
+
 /// <summary>Documento de mentira sobre las reglas comunes de <see cref="PdfDocumentBase"/>.</summary>
 public sealed class FakePdfDocument(int pageCount, bool supportsSearch = true) : PdfDocumentBase(pageCount)
 {
@@ -324,6 +334,9 @@ public static class AppPlatformDefaults
     public static Func<Page, string, string, string, string?, Task<bool>> Alert { get; private set; } = null!;
     public static Func<Page, string, string, string, string, string, string, Task<string?>> Prompt { get; private set; } = null!;
     public static Func<VisualElement, Task> FadeInAsync { get; private set; } = null!;
+    public static Func<Image, byte[]?, Task> SetPageImageAsync { get; private set; } = null!;
+    public static Func<Page, string, string, string[], Task<string?>> Choose { get; private set; } = null!;
+    public static Action<bool> SetFullScreen { get; private set; } = null!;
     public static Func<FilePickerFileType?> PdfFileType { get; private set; } = null!;
     public static Func<FileResult, Task<Stream>> OpenPickedFile { get; private set; } = null!;
     public static Action<Action> BeginInvokeOnMainThread { get; private set; } = null!;
@@ -338,6 +351,9 @@ public static class AppPlatformDefaults
         Alert = AppPlatform.Alert;
         Prompt = AppPlatform.Prompt;
         FadeInAsync = AppPlatform.FadeInAsync;
+        SetPageImageAsync = AppPlatform.SetPageImageAsync;
+        Choose = AppPlatform.Choose;
+        SetFullScreen = AppPlatform.SetFullScreen;
         PdfFileType = AppPlatform.PdfFileType;
         OpenPickedFile = AppPlatform.OpenPickedFile;
         BeginInvokeOnMainThread = AppPlatform.BeginInvokeOnMainThread;
@@ -352,6 +368,9 @@ public static class AppPlatformDefaults
         AppPlatform.Alert = Alert;
         AppPlatform.Prompt = Prompt;
         AppPlatform.FadeInAsync = FadeInAsync;
+        AppPlatform.SetPageImageAsync = SetPageImageAsync;
+        AppPlatform.Choose = Choose;
+        AppPlatform.SetFullScreen = SetFullScreen;
         AppPlatform.PdfFileType = PdfFileType;
         AppPlatform.OpenPickedFile = OpenPickedFile;
         AppPlatform.BeginInvokeOnMainThread = BeginInvokeOnMainThread;

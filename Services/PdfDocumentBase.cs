@@ -36,7 +36,7 @@ public abstract class PdfDocumentBase : IPdfDocument
     /// <summary>Closes the native renderer and its file.</summary>
     protected abstract void ReleaseNative();
 
-    public async Task<double> GetPageAspectRatioAsync(int pageIndex)
+    public async Task<(double Width, double Height)> GetPageSizeAsync(int pageIndex)
     {
         ValidatePageIndex(pageIndex);
 
@@ -44,8 +44,7 @@ public abstract class PdfDocumentBase : IPdfDocument
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var (width, height) = MeasurePage(pageIndex);
-            return PdfPageMath.AspectRatio(width, height);
+            return MeasurePage(pageIndex);
         }
         finally
         {
