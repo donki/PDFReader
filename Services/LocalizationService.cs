@@ -120,6 +120,21 @@ public class LocalizationService : ILocalizationService
         ["immersive_on"] = "Lectura inmersiva",
         ["immersive_off"] = "Salir de la lectura inmersiva",
 
+        // Marcadores
+        ["bookmarks"] = "Marcadores",
+        ["bookmark_add"] = "Añadir marcador",
+        ["bookmark_remove"] = "Quitar marcador",
+        ["bookmark_rename"] = "Cambiar el nombre",
+        ["bookmark_default_name"] = "Página {0}",
+        ["bookmark_page"] = "Página {0}",
+        ["bookmark_name_message"] = "Nombre del marcador de la página {0}.",
+        ["bookmark_name_placeholder"] = "Nombre del marcador",
+        ["bookmark_save"] = "Guardar",
+        ["bookmark_remove_message"] = "Se quitará el marcador «{0}». La página del documento no cambia.",
+        ["bookmarks_empty"] = "Todavía no hay marcadores. Toca el marcador de la barra de arriba para guardar la página que estás leyendo.",
+        ["bookmarks_close"] = "Cerrar los marcadores",
+        ["error_bookmarks"] = "No se han podido guardar los marcadores. Comprueba que queda espacio libre en el dispositivo y vuelve a intentarlo.",
+
         // Contraseña
         ["password_title"] = "PDF protegido",
         ["password_message"] = "Introduce la contraseña de «{0}».",
@@ -230,6 +245,21 @@ public class LocalizationService : ILocalizationService
         ["fit_actual"] = "Actual size (100%)",
         ["immersive_on"] = "Immersive reading",
         ["immersive_off"] = "Exit immersive reading",
+
+        // Bookmarks
+        ["bookmarks"] = "Bookmarks",
+        ["bookmark_add"] = "Add bookmark",
+        ["bookmark_remove"] = "Remove bookmark",
+        ["bookmark_rename"] = "Rename",
+        ["bookmark_default_name"] = "Page {0}",
+        ["bookmark_page"] = "Page {0}",
+        ["bookmark_name_message"] = "Name for the bookmark on page {0}.",
+        ["bookmark_name_placeholder"] = "Bookmark name",
+        ["bookmark_save"] = "Save",
+        ["bookmark_remove_message"] = "The bookmark \"{0}\" will be removed. The page itself is not changed.",
+        ["bookmarks_empty"] = "No bookmarks yet. Tap the bookmark button in the top bar to save the page you are reading.",
+        ["bookmarks_close"] = "Close bookmarks",
+        ["error_bookmarks"] = "The bookmarks could not be saved. Check that there is free space on the device and try again.",
 
         // Password
         ["password_title"] = "Protected PDF",

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
@@ -87,6 +88,9 @@ public partial class ReaderPage : ContentPage
     /// </summary>
     private (int? PageIndex, bool ResetView)? _pendingRender;
 
+    private readonly ObservableCollection<BookmarkListItem> _bookmarkItems = [];
+    private bool _savingBookmarks;
+
     private IReadOnlyList<PdfTextMatch> _matches = [];
     private int _matchIndex = -1;
     private CancellationTokenSource? _searchCancellation;
@@ -121,6 +125,11 @@ public partial class ReaderPage : ContentPage
         ShareToolbarItem.Text = _localization["share"];
         // La barra de navegacion es del indigo de la marca en los dos temas: icono claro siempre.
         ShareToolbarItem.IconImageSource = "ic_share_dark.png";
+        BookmarksToolbarItem.Text = _localization["bookmarks"];
+        BookmarksToolbarItem.IconImageSource = "ic_bookmarks_dark.png";
+        BookmarksTitleLabel.Text = _localization["bookmarks"];
+        BookmarksEmptyLabel.Text = _localization["bookmarks_empty"];
+        BookmarksView.ItemsSource = _bookmarkItems;
         _pageIndex = Math.Max(0, entry.LastPageIndex);
         _fit = Enum.TryParse<PageFit>(Preferences.Default.Get(FitPreferenceKey, string.Empty), out var fit) ? fit : PageFit.WholePage;
 
@@ -133,6 +142,8 @@ public partial class ReaderPage : ContentPage
         SemanticProperties.SetDescription(ImmersiveButton, _localization["immersive_on"]);
         SemanticProperties.SetDescription(ExitImmersiveButton, _localization["immersive_off"]);
         SemanticProperties.SetDescription(SearchButton, _localization["search"]);
+        SemanticProperties.SetDescription(CloseBookmarksButton, _localization["bookmarks_close"]);
+        UpdateBookmarkButton();
         ArrangeToolbar();
 
         // The viewport changes size on rotation or in split screen; the page must follow. Debounced, because a drag
@@ -532,6 +543,7 @@ public partial class ReaderPage : ContentPage
         ZoomOutButton.IsEnabled = _zoom > LowestZoom;
         ZoomInButton.IsEnabled = _zoom < HighestZoom;
         UpdateZoomLabel();
+        UpdateBookmarkButton();
     }
 
     /// <summary>Zoom over the size on paper, as in any PDF reader: 100 % is the actual size.</summary>
@@ -800,6 +812,11 @@ public partial class ReaderPage : ContentPage
     /// </summary>
     protected override bool OnBackButtonPressed()
     {
+        if (BookmarksPanel.IsVisible)
+        {
+            CloseBookmarks();
+            return true;
+        }
         if (SearchBar.IsVisible)
         {
             OnCloseSearchClicked(this, EventArgs.Empty);
@@ -956,6 +973,132 @@ public partial class ReaderPage : ContentPage
         finally
         {
             _sharing = false;
+        }
+    }
+
+    /// <summary>The bookmark button shows whether the page on screen is marked, and says so to the screen reader.</summary>
+    private void UpdateBookmarkButton()
+    {
+        var marked = BookmarkRules.Has(_entry.Bookmarks, _pageIndex);
+        BookmarkToolbarItem.IconImageSource = marked ? "ic_bookmark_on_dark.png" : "ic_bookmark_dark.png";
+        BookmarkToolbarItem.Text = _localization[marked ? "bookmark_remove" : "bookmark_add"];
+    }
+
+    /// <summary>
+    /// Marks the page on screen, asking for a name with "Página N" already written, or unmarks it
+    /// if it was marked.
+    /// </summary>
+    private async void OnBookmarkToggleClicked(object? sender, EventArgs e)
+    {
+        if (_document is null || _savingBookmarks)
+            return;
+
+        var page = _pageIndex;
+        if (BookmarkRules.Has(_entry.Bookmarks, page))
+        {
+            await SaveBookmarksAsync(BookmarkRules.Remove(_entry.Bookmarks, page));
+            return;
+        }
+
+        var defaultName = BookmarkRules.DefaultName(page, _localization);
+        var name = await AskBookmarkNameAsync(_localization["bookmark_add"], page, defaultName);
+        if (name is null)
+            return; // Cancelled.
+
+        await SaveBookmarksAsync(BookmarkRules.Add(_entry.Bookmarks, page, name, defaultName));
+    }
+
+    private Task<string?> AskBookmarkNameAsync(string title, int pageIndex, string initialName) =>
+        AppPlatform.Prompt(
+            this,
+            title,
+            _localization.Format("bookmark_name_message", pageIndex + 1),
+            _localization["bookmark_save"],
+            _localization["cancel"],
+            initialName,
+            _localization["bookmark_name_placeholder"]);
+
+    private void OnBookmarksClicked(object? sender, EventArgs e)
+    {
+        if (_document is null)
+            return;
+
+        RefreshBookmarkList();
+        BookmarksPanel.IsVisible = true;
+    }
+
+    private void OnCloseBookmarksClicked(object? sender, EventArgs e) => CloseBookmarks();
+
+    private void OnBookmarksScrimTapped(object? sender, TappedEventArgs e) => CloseBookmarks();
+
+    private void CloseBookmarks() => BookmarksPanel.IsVisible = false;
+
+    private void RefreshBookmarkList()
+    {
+        _bookmarkItems.Clear();
+        foreach (var item in BookmarkRules.ToListItems(_entry.Bookmarks, _localization))
+            _bookmarkItems.Add(item);
+    }
+
+    private async void OnBookmarkTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not BindableObject { BindingContext: BookmarkListItem item } || _document is null)
+            return;
+
+        CloseBookmarks();
+
+        // A bookmark always points inside its own document, but the index is a file anyone can edit.
+        var page = Math.Clamp(item.Bookmark.PageIndex, 0, _document.PageCount - 1);
+        await ShowPageAsync(page, resetView: true);
+    }
+
+    private async void OnRenameBookmarkClicked(object? sender, EventArgs e)
+    {
+        if (sender is not BindableObject { BindingContext: BookmarkListItem item } || _savingBookmarks)
+            return;
+
+        var page = item.Bookmark.PageIndex;
+        var name = await AskBookmarkNameAsync(_localization["bookmark_rename"], page, item.Name);
+        if (name is null)
+            return; // Cancelled.
+
+        await SaveBookmarksAsync(BookmarkRules.Rename(_entry.Bookmarks, page, name, BookmarkRules.DefaultName(page, _localization)));
+    }
+
+    private async void OnRemoveBookmarkClicked(object? sender, EventArgs e)
+    {
+        if (sender is not BindableObject { BindingContext: BookmarkListItem item } || _savingBookmarks)
+            return;
+
+        var confirmed = await AppPlatform.Alert(
+            this,
+            _localization["bookmark_remove"],
+            _localization.Format("bookmark_remove_message", item.Name),
+            _localization["remove"],
+            _localization["cancel"]);
+
+        if (confirmed)
+            await SaveBookmarksAsync(BookmarkRules.Remove(_entry.Bookmarks, item.Bookmark.PageIndex));
+    }
+
+    /// <summary>Stores the new list; the button and the list follow what was stored, not what was asked for.</summary>
+    private async Task SaveBookmarksAsync(List<PdfBookmark> bookmarks)
+    {
+        _savingBookmarks = true;
+        try
+        {
+            await _library.SetBookmarksAsync(_entry, bookmarks);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not save the bookmarks of {Document}.", _entry.DisplayName);
+            await ShowAlertAsync(_localization["error"], _localization["error_bookmarks"]);
+        }
+        finally
+        {
+            _savingBookmarks = false;
+            UpdateBookmarkButton();
+            RefreshBookmarkList();
         }
     }
 

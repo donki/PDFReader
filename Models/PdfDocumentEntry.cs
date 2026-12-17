@@ -17,4 +17,10 @@ public class PdfDocumentEntry
 
     /// <summary>Zero based index of the page the user was last reading.</summary>
     public int LastPageIndex { get; set; }
+
+    /// <summary>
+    /// Pages the user marked, in page order. Indexes written before bookmarks existed have no such
+    /// field and load with an empty list.
+    /// </summary>
+    public List<PdfBookmark> Bookmarks { get; set; } = [];
 }

@@ -172,6 +172,7 @@ public sealed class FlakyLibraryService(LibraryService inner) : ILibraryService
     public Exception? ListThrows { get; set; }
     public Exception? SetPageCountThrows { get; set; }
     public Exception? RemoveThrows { get; set; }
+    public Exception? SetBookmarksThrows { get; set; }
     public List<(string Id, int Pages)> PageCounts { get; } = new();
 
     public Task<IReadOnlyList<Models.PdfDocumentEntry>> GetDocumentsAsync() =>
@@ -188,6 +189,9 @@ public sealed class FlakyLibraryService(LibraryService inner) : ILibraryService
     }
 
     public Task TouchAsync(Models.PdfDocumentEntry entry, int pageIndex) => inner.TouchAsync(entry, pageIndex);
+
+    public Task SetBookmarksAsync(Models.PdfDocumentEntry entry, IReadOnlyList<Models.PdfBookmark> bookmarks) =>
+        SetBookmarksThrows is { } ex ? Task.FromException(ex) : inner.SetBookmarksAsync(entry, bookmarks);
 
     public Task RemoveAsync(Models.PdfDocumentEntry entry) =>
         RemoveThrows is { } ex ? Task.FromException(ex) : inner.RemoveAsync(entry);

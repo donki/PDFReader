@@ -567,7 +567,9 @@ public sealed class ReaderPageTests : IDisposable
     public async Task Share_SendsTheDocument_WithItsName()
     {
         var (reader, _) = await OpenAsync();
-        var item = Assert.Single(reader.ToolbarItems);
+        var item = Ui.Field<ToolbarItem>(reader, "ShareToolbarItem");
+        Assert.Equal(3, reader.ToolbarItems.Count);
+        Assert.Same(item, reader.ToolbarItems[2]);
         Assert.Equal(_h.Localization["share"], item.Text);
         Assert.NotNull(item.IconImageSource);
 
@@ -588,7 +590,7 @@ public sealed class ReaderPageTests : IDisposable
         var (reader, _) = await OpenAsync();
         _h.Share.Throws = new InvalidOperationException("sin apps");
 
-        ((IMenuItemController)reader.ToolbarItems[0]).Activate();
+        ((IMenuItemController)Ui.Field<ToolbarItem>(reader, "ShareToolbarItem")).Activate();
 
         await Eventually.TrueAsync(() => _h.Alerts.Count == 1);
         Assert.Contains("sin apps", _h.Alerts[0].Message);

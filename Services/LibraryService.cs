@@ -116,6 +116,20 @@ public class LibraryService : ILibraryService
             entry.LastPageIndex = pageIndex;
         });
 
+    /// <summary>
+    /// The bookmarks live inside the entry, in the same index: removing the document takes them
+    /// with it, and there is no second file that could fall out of step with the library.
+    /// </summary>
+    public Task SetBookmarksAsync(PdfDocumentEntry entry, IReadOnlyList<PdfBookmark> bookmarks)
+    {
+        var stored = BookmarkRules.Sorted(bookmarks);
+        return UpdateAsync(entry.Id, current =>
+        {
+            current.Bookmarks = stored;
+            entry.Bookmarks = stored;
+        });
+    }
+
     public async Task RemoveAsync(PdfDocumentEntry entry)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -171,6 +185,10 @@ public class LibraryService : ILibraryService
                 .ConfigureAwait(false);
 
             _entries = loaded ?? [];
+
+            // A hand edited or damaged index may carry "Bookmarks": null; the reader expects a list.
+            foreach (var entry in _entries)
+                entry.Bookmarks ??= [];
         }
         catch (JsonException ex)
         {

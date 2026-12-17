@@ -260,7 +260,7 @@ public sealed class ReaderPageCaseTests : IDisposable
         var (reader, _) = await OpenAsync();
         Ui.Set(reader, "_sharing", true);   // la primera hoja aun preparandose
 
-        ((IMenuItemController)reader.ToolbarItems[0]).Activate();
+        ((IMenuItemController)Ui.Field<ToolbarItem>(reader, "ShareToolbarItem")).Activate();
         await Task.Delay(50);
 
         Assert.Empty(_h.Share.Files);

@@ -22,6 +22,9 @@ public interface ILibraryService
     /// <summary>Marks the document as opened now, at <paramref name="pageIndex"/>.</summary>
     Task TouchAsync(PdfDocumentEntry entry, int pageIndex);
 
-    /// <summary>Deletes the stored copy and removes the entry from the index.</summary>
+    /// <summary>Stores the bookmarks of the document, replacing the ones it had.</summary>
+    Task SetBookmarksAsync(PdfDocumentEntry entry, IReadOnlyList<PdfBookmark> bookmarks);
+
+    /// <summary>Deletes the stored copy and removes the entry from the index, bookmarks included.</summary>
     Task RemoveAsync(PdfDocumentEntry entry);
 }

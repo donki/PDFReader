@@ -1,15 +1,25 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:PDFReader.Models"
              x:Class="PDFReader.Pages.ReaderPage"
              BackgroundColor="{AppThemeBinding Light={StaticResource CanvasLight}, Dark={StaticResource CanvasDark}}">
 
-    <!-- Compartir el documento, arriba a la derecha en la barra de navegacion. El icono lo pone el
-         codigo: la barra es del color de la marca en los dos temas. -->
+    <!-- Arriba a la derecha en la barra de navegacion: marcar la pagina actual, la lista de marcadores
+         y compartir el documento. Los iconos los pone el codigo: la barra es del color de la marca en
+         los dos temas, y el del marcador cambia segun la pagina este marcada o no. -->
     <ContentPage.ToolbarItems>
-        <ToolbarItem x:Name="ShareToolbarItem"
+        <ToolbarItem x:Name="BookmarkToolbarItem"
                      Order="Primary"
                      Priority="0"
+                     Clicked="OnBookmarkToggleClicked" />
+        <ToolbarItem x:Name="BookmarksToolbarItem"
+                     Order="Primary"
+                     Priority="1"
+                     Clicked="OnBookmarksClicked" />
+        <ToolbarItem x:Name="ShareToolbarItem"
+                     Order="Primary"
+                     Priority="2"
                      Clicked="OnShareClicked" />
     </ContentPage.ToolbarItems>
 
@@ -191,6 +201,101 @@
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- Marcadores del documento: hoja encima del lector, y no una pagina aparte, porque al apilar
+             otra pagina el lector se daria por cerrado y soltaria el documento. Filas con botones
+             visibles (nada de SwipeView: en una CollectionView se come el gesto). -->
+        <Grid Grid.Row="0" Grid.RowSpan="3"
+              x:Name="BookmarksPanel"
+              IsVisible="False"
+              RowDefinitions="*,2*">
+
+            <BoxView Grid.Row="0"
+                     Color="{StaticResource ScrimOverlay}">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnBookmarksScrimTapped" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+            <BoxView Grid.Row="1"
+                     Color="{StaticResource ScrimOverlay}" />
+
+            <Border Grid.Row="1"
+                    Style="{StaticResource Card}"
+                    Margin="8,0,8,8">
+                <Grid RowDefinitions="Auto,*" Padding="8,4,8,8">
+
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="8,0,0,0">
+                        <Image Grid.Column="0"
+                               Source="{AppThemeBinding Light=ic_bookmarks.png, Dark=ic_bookmarks_dark.png}"
+                               WidthRequest="24"
+                               HeightRequest="24"
+                               VerticalOptions="Center" />
+                        <Label Grid.Column="1"
+                               x:Name="BookmarksTitleLabel"
+                               Style="{StaticResource CardTitle}"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="2"
+                                x:Name="CloseBookmarksButton"
+                                ImageSource="{AppThemeBinding Light=ic_close.png, Dark=ic_close_dark.png}"
+                                Style="{StaticResource ReaderToolButton}"
+                                Clicked="OnCloseBookmarksClicked" />
+                    </Grid>
+
+                    <CollectionView Grid.Row="1"
+                                    x:Name="BookmarksView"
+                                    SelectionMode="None">
+
+                        <CollectionView.EmptyView>
+                            <Label x:Name="BookmarksEmptyLabel"
+                                   Style="{StaticResource SecondaryText}"
+                                   HorizontalTextAlignment="Center"
+                                   Padding="24,32" />
+                        </CollectionView.EmptyView>
+
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="models:BookmarkListItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                                      ColumnSpacing="10"
+                                      Padding="8,4,0,4"
+                                      MinimumHeightRequest="56">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OnBookmarkTapped" />
+                                    </Grid.GestureRecognizers>
+
+                                    <Image Grid.Column="0"
+                                           Source="{AppThemeBinding Light=ic_bookmark.png, Dark=ic_bookmark_dark.png}"
+                                           WidthRequest="22"
+                                           HeightRequest="22"
+                                           VerticalOptions="Center" />
+
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <Label Text="{Binding Name}"
+                                               Style="{StaticResource BodyText}"
+                                               FontAttributes="Bold"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="2" />
+                                        <Label Text="{Binding PageText}"
+                                               Style="{StaticResource SecondaryText}"
+                                               FontSize="12" />
+                                    </VerticalStackLayout>
+
+                                    <Button Grid.Column="2"
+                                            ImageSource="{AppThemeBinding Light=ic_edit.png, Dark=ic_edit_dark.png}"
+                                            Style="{StaticResource ReaderToolButton}"
+                                            Clicked="OnRenameBookmarkClicked"
+                                            VerticalOptions="Center" />
+                                    <Button Grid.Column="3"
+                                            ImageSource="{AppThemeBinding Light=ic_close.png, Dark=ic_close_dark.png}"
+                                            Style="{StaticResource ReaderToolButton}"
+                                            Clicked="OnRemoveBookmarkClicked"
+                                            VerticalOptions="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </Grid>
+            </Border>
+        </Grid>
 
     </Grid>
 </ContentPage>

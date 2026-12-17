@@ -6,7 +6,26 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
-## 2026.12.13.00 (2026121300)
+## 2026.12.17.00 (2026121700)
+
+### Añadido
+- **Marcadores por documento.** En el lector, el botón del marcador de la barra de arriba guarda la
+  página que estás leyendo con el nombre «Página N» ya escrito, que puedes cambiar; si la página ya
+  está marcada, el mismo botón la desmarca, y su dibujo indica en todo momento si lo está. El botón
+  de la lista abre los marcadores del documento ordenados por página: tocar uno lleva a su página, y
+  cada fila tiene sus botones para cambiarle el nombre y para quitarlo (con confirmación). Atrás
+  cierra la lista antes de salir del lector.
+- Los marcadores se guardan en el dispositivo, dentro de la biblioteca: quitar un documento de la
+  biblioteca quita también sus marcadores.
+- El índice propio que traen algunos PDF no se muestra: el motor de Android que usa la app
+  (`PdfRenderer`) no da acceso a él.
+- 33 pruebas nuevas (reglas, guardado y el lector de punta a punta); la cobertura sobre toda la app
+  sube del 91,4 % al 92,1 %.
+
+*English:* Bookmarks per document in the reader: mark the page you are reading with an editable name,
+unmark it with the same button, and open the list to jump to, rename or remove a bookmark. Removing a
+document from the library removes its bookmarks.
+
 
 ### Cambiado
 - **Código DEX reducido con R8** (aviso de Google Play del 2026-12-10: más de 10 MB de DEX sin
