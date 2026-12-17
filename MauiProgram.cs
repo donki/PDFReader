@@ -31,13 +31,19 @@ public static class MauiProgram
         // y el contenedor no sabia construirlo (CannotResolveService). Mismo fallo que tuvo
         // File Manager el 2026-08-01.
         builder.Services.AddSingleton<UpdateService>();
+        // Indice de los documentos (PdfPig): PdfRenderer no lo da.
+        builder.Services.AddSingleton<IPdfOutlineReader, PdfPigOutlineReader>();
 
 #if ANDROID
         builder.Services.AddSingleton<IPdfDocumentService, Platforms.Android.AndroidPdfDocumentService>();
 #endif
 
         // Paginas
-        builder.Services.AddSingleton<LibraryPage>();
+        // Transitoria, no singleton: si Android rehace la actividad con el proceso vivo, la ventana
+        // nueva necesita una biblioteca nueva. La vieja seguia colgada de la barra de la ventana
+        // anterior y al reaparecer pedia iconos a servicios ya liberados (ObjectDisposedException,
+        // pantalla en negro; visto en la tableta el 2026-12-17). App.CreateWindow suelta la anterior.
+        builder.Services.AddTransient<LibraryPage>();
         builder.Services.AddTransient<AboutPage>();
 
 #if DEBUG

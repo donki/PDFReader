@@ -18,6 +18,11 @@ documentos siempre en el dispositivo.
 - **Lectura inmersiva** a pantalla completa, solo con la navegación
 - **Continúa donde lo dejaste**: recuerda la última página de cada documento
 - **Marcadores** por documento: marca la página que lees, ponle nombre y vuelve a ella desde la lista
+- **Índice del documento**: si el PDF trae el suyo, sale en la pestaña «Índice» junto a los marcadores,
+  sangrado por niveles y con la página de cada entrada; tocar una lleva a ella
+- **Miniaturas de las páginas** en una columna a la izquierda que se muestra y se oculta, con la página
+  actual resaltada; tocar una lleva a ella. Al lado de la página en tableta y en horizontal, encima en
+  el móvil en vertical, y la app recuerda si la dejaste abierta
 
 ### 📚 Biblioteca
 - **Documentos recientes** ordenados por última lectura
@@ -37,15 +42,19 @@ documentos siempre en el dispositivo.
 ## 🧱 Cómo se renderizan los PDF
 
 El renderizado usa **`android.graphics.pdf.PdfRenderer`**, incluido en Android desde la API 21.
-No hay ninguna librería de PDF de terceros, así que la aplicación no arrastra obligaciones de
-licencia ajenas y puede distribuirse bajo MIT sin restricciones.
+Las páginas no dependen de ninguna librería de PDF de terceros. La única que lleva la app,
+**PdfPig** (Apache-2.0, .NET puro), sirve solo para leer el índice del documento, que `PdfRenderer`
+no da; se lee en segundo plano y, si no puede (un cifrado que no admite, un PDF dañado), el lector
+sigue igual, sin índice y sin avisos. Las licencias están en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Cada página se rasteriza bajo demanda al ancho que ocupa en pantalla y al nivel de zoom actual,
-por lo que la memoria no crece con la longitud del documento.
+por lo que la memoria no crece con la longitud del documento. Las miniaturas se dibujan a 160 px de
+ancho y solo las que están a la vista (y unas pocas alrededor), de una en una y siempre después de la
+página que se está leyendo; se guardan como mucho 60 y se sueltan al cerrar la columna.
 
 ## 🧪 Pruebas
 
-261 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
+314 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
 carpeta temporal, idiomas, geometría de página, cajas de resaltado, textos de la lista, cola y copia
 de los PDF que llegan de otras apps, comprobación de versión), cubren lo que antes vivía dentro del
 código de Android: cómo se abre un documento y se traducen los errores de `PdfRenderer`
@@ -55,11 +64,13 @@ código de Android: cómo se abre un documento y se traducen los errores de `Pdf
 con Microsoft.Maui.Controls: biblioteca (abrir, importar, contraseña, PDF no válidos, borrar,
 documentos recibidos, atrás, lista o borrado que fallan), lector (página guardada, pasar página,
 zoom, pellizco, arrastre, ir a página, búsqueda, contraseña mal o cancelada, rueda de espera,
-errores, cambio de tamaño, ajustes de zoom, lectura inmersiva, marcadores), contraseña y Acerca de. Lo que pediría el dispositivo pasa por
+errores, cambio de tamaño, ajustes de zoom, lectura inmersiva, marcadores, índice, miniaturas), contraseña y Acerca de.
+El índice se prueba además con PDF de verdad que escribe la propia PdfPig en una carpeta temporal. Lo que pediría el dispositivo pasa por
 `Services/AppPlatform.cs` y el renderizado nativo lo sustituyen documentos de mentira.
 
 | Fecha | Pruebas | Cobertura de lo instrumentado | Cobertura sobre toda la app | Tiempo del banco |
 |---|---|---|---|---|
+| 2026-12-17 (2026.12.17.02) | 315 (todas pasan) | 99,7 % (2384 / 2390 líneas) | **93,6 %** (2384 / 2547 líneas ejecutables) | ~55 s (`dotnet test --no-build`) |
 | 2026-12-17 | 261 (todas pasan) | 99,6 % (1889 / 1895 líneas) | **92,1 %** (1889 / 2052 líneas ejecutables) | ~46 s (`dotnet test --no-build`) |
 | 2026-12-10 | 228 (todas pasan) | 99,6 % (1724 / 1730 líneas) | **91,4 %** (1724 / 1887 líneas ejecutables) | ~33 s de pruebas |
 | 2026-11-25 | 219 (todas pasan) | 99,6 % (1602 / 1607 líneas) | **91,6 %** (1602 / 1748 líneas ejecutables; 91,4 % en otra tanda: algún retardo del lector varía) | ~32 s (`dotnet test --no-build`; el lector espera sus retardos reales) |
@@ -75,7 +86,7 @@ ejecutable, con el script común `Mobile/Shared/cobertura-app.py`. De lo que el 
 las líneas que coverlet marca; lo que no compila (`Platforms/Android`, bloques `#if ANDROID`) se
 estima con las mismas reglas y cuenta como no cubierto. Queda sin cubrir solo lo nativo de Android:
 `AndroidPdfDocumentService` (66 líneas: `PdfRenderer`, mapa de bits, búsqueda de Android 15),
-`MainActivity` (69: barras del sistema, intents, selector de correo) y `MainApplication` (5).
+`MainActivity` (79: barras del sistema, intents, selector de correo), `PageImage` (6) y `MainApplication` (5).
 
 ## 🚀 Instalación
 
@@ -124,7 +135,7 @@ bin/Release/net10.0-android36.0/publish/com.socratic.pdfreader-Signed.apk
 PDFReader/
 ├── Models/                 # Entidades de datos (PdfDocumentEntry, DocumentListItem)
 ├── Pages/                  # Páginas de la aplicación (Library, Reader, About)
-├── Services/               # Lógica de negocio e interfaces
+├── Services/               # Lógica de negocio e interfaces (índice, miniaturas, marcadores…)
 ├── Platforms/Android/      # Código nativo: PdfRenderer, MainActivity, manifiesto
 ├── Resources/              # Icono, splash y estilos
 └── MauiProgram.cs          # Inyección de dependencias
@@ -148,12 +159,14 @@ PDFReader/
 | `ILibraryService` | Biblioteca: importar, listar, última página, borrar |
 | `ILocalizationService` | Textos en español e inglés y preferencia de idioma |
 | `PendingDocumentQueue` | Documentos que llegan por intent antes de que la UI exista |
+| `IPdfOutlineReader` | Lee el índice del documento (implementado con PdfPig) |
 
 ## 📖 Uso
 
 1. **Abre un PDF** con el botón "Abrir un PDF" y elige el archivo en el selector del sistema.
 2. **Lee**: pasa páginas con ◀ ▶, haz zoom con pellizco o con ＋ －, y toca el número de página
-   para saltar a otra.
+   para saltar a otra. El botón de las miniaturas (abajo a la izquierda) muestra u oculta la columna
+   de páginas, y el de la lista (arriba) abre el índice del documento, si lo tiene, y tus marcadores.
 3. **Vuelve a la biblioteca**: el documento queda en la lista y reabre por la última página leída.
 
 También puedes abrir un PDF desde un gestor de archivos o el correo con **"Abrir con → PDF Reader"**.
@@ -172,8 +185,6 @@ de la aplicación). El archivo original de tu dispositivo sigue intacto: vuelve 
 
 - [ ] Búsqueda de texto dentro del documento (requiere extracción de texto; `PdfRenderer` no la ofrece)
 - [ ] Vista continua de páginas con desplazamiento vertical
-- [ ] Miniaturas para saltar de página
-- [ ] Marcadores por documento
 - [ ] Modo noche para el contenido del PDF
 
 ## 📄 Licencia
@@ -183,4 +194,5 @@ Este proyecto está licenciado bajo la Licencia MIT - ver el archivo [LICENSE](L
 ## 🙏 Agradecimientos
 
 - **Microsoft** por .NET MAUI
-- **AOSP** por `PdfRenderer`, que hace posible un lector sin dependencias externas
+- **AOSP** por `PdfRenderer`, que dibuja las páginas sin dependencias externas
+- **PdfPig** (Apache-2.0) por la lectura del índice de los documentos

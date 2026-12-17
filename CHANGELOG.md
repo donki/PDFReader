@@ -6,6 +6,58 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
+## 2026.12.17.02 (2026121702)
+
+### Corregido
+- **Pantalla en negro al volver a la app.** Si Android rehacía la actividad con la app aún en
+  memoria (por ejemplo, tras salir del lector y abrirse otra pantalla del sistema encima), la
+  biblioteca era la misma página de la ventana anterior y, al reaparecer, pedía iconos a servicios ya
+  liberados: `ObjectDisposedException` y la app se quedaba en negro. Ahora cada ventana tiene su
+  biblioteca y la anterior deja de escuchar. Visto en la tableta el 2026-12-17.
+
+
+### Añadido
+- **Índice del documento.** Si el PDF trae su propio índice, el botón de la lista de la barra de
+  arriba abre un panel con dos pestañas, «Índice» y «Marcadores», y la primera vez sale el índice.
+  Cada entrada va sangrada según su nivel y con su página a la derecha; tocarla lleva a esa página y
+  cierra el panel. Las que no llevan a ninguna página de este documento (una dirección web, otro
+  fichero) se quitan, salvo que agrupen entradas que sí llevan a una: entonces quedan como título,
+  sin página y sin hacer nada al tocarlas. Si el documento no tiene índice, el panel es la lista de
+  marcadores de siempre.
+- El índice se lee en segundo plano, después de enseñar la página y con la misma contraseña con la
+  que se abrió el documento. Si no se puede leer (un cifrado que no se admite, un PDF dañado),
+  simplemente no hay índice: no sale ningún aviso.
+- **Miniaturas de las páginas.** El botón nuevo de la izquierda de la barra de abajo muestra u oculta
+  una columna con las páginas en pequeño y su número debajo. La de la página que lees va resaltada y
+  la columna se desplaza para que se vea; tocar una lleva a esa página. En tableta y en horizontal la
+  columna va al lado de la página, que ocupa el resto; en el móvil en vertical va encima de la página
+  y Atrás la cierra. La app recuerda si la dejaste abierta. En la lectura inmersiva se oculta.
+- Las miniaturas no frenan la lectura: se dibujan de una en una, pequeñas (160 px), solo las que se
+  ven y unas pocas alrededor, y siempre después de la página que estás leyendo. Se guardan como mucho
+  60 y se sueltan al cerrar la columna o salir del lector.
+- 53 pruebas nuevas, 314 en total (reglas del índice, lectura con PDF de verdad, caché, prioridad del
+  dibujo, cargador de miniaturas y el lector de punta a punta); la cobertura sobre toda la app sube
+  del 92,1 % al 93,6 % (2384 de 2547 líneas ejecutables).
+
+### Cambiado
+- La app lleva por primera vez una biblioteca de PDF de terceros, **PdfPig** (Apache-2.0, .NET puro),
+  solo para leer el índice: `PdfRenderer` no lo da. Las páginas las sigue dibujando Android. Inventario
+  en el nuevo `THIRD-PARTY-NOTICES.md` y mención en «Acerca de».
+- La barra de abajo pasa a una sola fila desde 600 dp de ancho (antes 560), para que quepa el botón
+  de las miniaturas.
+- El paquete crece unos 1,9 MB por arquitectura (los ensamblados de PdfPig, ya recortados); el DEX no
+  cambia (8,25 MB). PdfPig se declara recortable: se comprobó que sus ensamblados recortados del
+  Release leen el índice de un PDF de 200 páginas, también cifrado (RC4-128, AES-128 y AES-256).
+
+### Sin probar en dispositivo
+- No se ha instalado en ningún móvil: queda probar a mano el índice con PDF reales (también uno
+  protegido), las miniaturas con un documento de unas 200 páginas en un móvil de 360 dp en vertical y
+  en una tableta en horizontal, y el paquete Release (R8 y recorte) con PdfPig dentro.
+
+*English:* The reader now shows the document's own table of contents, when it has one, in a
+"Contents" tab next to the bookmarks, and a thumbnail column on the left that can be shown or hidden
+(remembered for next time); tapping an entry or a thumbnail goes to its page.
+
 ## 2026.12.17.00 (2026121700)
 
 ### Añadido

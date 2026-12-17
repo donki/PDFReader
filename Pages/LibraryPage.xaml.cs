@@ -51,6 +51,13 @@ public partial class LibraryPage : ContentPage
         ApplyTexts();
     }
 
+    /// <summary>Stops listening to the app-wide events: the page belonged to a window that is gone.</summary>
+    public void Detach()
+    {
+        _localization.LanguageChanged -= OnLanguageChanged;
+        _pendingDocuments.DocumentQueued -= OnDocumentQueued;
+    }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();

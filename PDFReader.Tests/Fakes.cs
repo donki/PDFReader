@@ -163,6 +163,27 @@ public sealed class FakePdfService : IPdfDocumentService
     }
 }
 
+/// <summary>Indice de mentira: devuelve lo que diga la prueba, o falla, y apunta con que contraseña se le pidio.</summary>
+public sealed class FakeOutlineReader : IPdfOutlineReader
+{
+    public IReadOnlyList<Models.PdfOutlineNode> Nodes { get; set; } = [];
+
+    public Exception? Throws { get; set; }
+
+    /// <summary>Si se pone, la lectura no acaba hasta que la prueba la complete.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public List<(string Path, string? Password)> Reads { get; } = new();
+
+    public async Task<IReadOnlyList<Models.PdfOutlineNode>> ReadAsync(string filePath, string? password, CancellationToken cancellationToken = default)
+    {
+        Reads.Add((filePath, password));
+        if (Gate is not null) await Gate.Task;
+        if (Throws is not null) throw Throws;
+        return Nodes;
+    }
+}
+
 /// <summary>
 /// La biblioteca de verdad, que falla en la operacion que diga la prueba (disco lleno, indice roto),
 /// para recorrer los avisos de las pantallas.
@@ -214,6 +235,7 @@ public sealed class AppHarness : IDisposable
     public FakeAppInfo AppInfo { get; } = new();
     public FakeDeviceDisplay Display { get; } = new();
     public FakePdfService Pdf { get; } = new();
+    public FakeOutlineReader Outline { get; } = new();
     public List<Shown> Alerts { get; } = new();
     public Queue<bool> AlertAnswers { get; } = new();
     public Queue<string?> PromptAnswers { get; } = new();
@@ -283,9 +305,10 @@ public sealed class AppHarness : IDisposable
         services.AddSingleton<FlakyLibraryService>();
         services.AddSingleton<ILibraryService>(sp => sp.GetRequiredService<FlakyLibraryService>());
         services.AddSingleton<IPdfDocumentService>(Pdf);
+        services.AddSingleton<IPdfOutlineReader>(Outline);
         services.AddSingleton<PendingDocumentQueue>();
         services.AddSingleton(sp => new UpdateService(sp.GetRequiredService<ILocalizationService>(), _ => Task.FromResult(UpdateManifest)));
-        services.AddSingleton<LibraryPage>();
+        services.AddTransient<LibraryPage>();
         services.AddTransient<AboutPage>();
         Services = services.BuildServiceProvider();
 

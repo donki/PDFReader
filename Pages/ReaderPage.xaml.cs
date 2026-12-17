@@ -24,9 +24,16 @@ public partial class ReaderPage : ContentPage
     private const double FallbackWidthDips = 360;
 
     /// <summary>Below this width (phones held upright) the toolbar takes two rows.</summary>
-    private const double SingleRowToolbarWidth = 560;
+    private const double SingleRowToolbarWidth = 600;
+
+    /// <summary>
+    /// From this width of the reading area (tablets, phones on their side) the thumbnail column sits
+    /// beside the page and the page takes the rest; below it the column floats over the page.
+    /// </summary>
+    private const double ThumbnailsBesideWidth = 600;
 
     private const string FitPreferenceKey = "reader_page_fit";
+    private const string ThumbnailsPreferenceKey = "reader_thumbnails_open";
 
     /// <summary>A re-render only pays for itself once the zoom has moved enough to be noticeable.</summary>
     private const double RenderScaleTolerance = 0.05;
@@ -39,10 +46,14 @@ public partial class ReaderPage : ContentPage
     private readonly PdfDocumentEntry _entry;
     private readonly ILibraryService _library;
     private readonly IPdfDocumentService _renderer;
+    private readonly IPdfOutlineReader _outlineReader;
     private readonly ILocalizationService _localization;
     private readonly ILogger<ReaderPage> _logger;
 
     private readonly SemaphoreSlim _renderGate = new(1, 1);
+
+    /// <summary>Marks the renders of the page being read, so the thumbnails wait for them.</summary>
+    private readonly RenderPriority _pageRender = new();
 
     // The size of a page never changes, and asking for it opens the page: ask once.
     private readonly Dictionary<int, (double Width, double Height)> _pageSizes = [];
@@ -91,6 +102,24 @@ public partial class ReaderPage : ContentPage
     private readonly ObservableCollection<BookmarkListItem> _bookmarkItems = [];
     private bool _savingBookmarks;
 
+    private readonly ObservableCollection<OutlineListItem> _outlineItems = [];
+    private CancellationTokenSource? _outlineCancellation;
+
+    /// <summary>Tab the user last chose in the panel (true = contents); until they choose, the contents.</summary>
+    private bool? _outlineTabChosen;
+
+    /// <summary>
+    /// Password the document was opened with, held only until its outline has been read with it
+    /// (same rule as <see cref="InitialPassword"/>: never stored).
+    /// </summary>
+    private string? _openPassword;
+
+    /// <summary>Whether the user wants the thumbnail column; remembered for next time.</summary>
+    private bool _thumbnailsOpen;
+    private List<ThumbnailItem> _thumbnailItems = [];
+    private ThumbnailLoader? _thumbnails;
+    private int _highlightedThumbnail = -1;
+
     private IReadOnlyList<PdfTextMatch> _matches = [];
     private int _matchIndex = -1;
     private CancellationTokenSource? _searchCancellation;
@@ -106,6 +135,7 @@ public partial class ReaderPage : ContentPage
         PdfDocumentEntry entry,
         ILibraryService library,
         IPdfDocumentService renderer,
+        IPdfOutlineReader outlineReader,
         ILocalizationService localization,
         ILogger<ReaderPage> logger)
     {
@@ -114,6 +144,7 @@ public partial class ReaderPage : ContentPage
         _entry = entry;
         _library = library;
         _renderer = renderer;
+        _outlineReader = outlineReader;
         _localization = localization;
         _logger = logger;
 
@@ -130,6 +161,10 @@ public partial class ReaderPage : ContentPage
         BookmarksTitleLabel.Text = _localization["bookmarks"];
         BookmarksEmptyLabel.Text = _localization["bookmarks_empty"];
         BookmarksView.ItemsSource = _bookmarkItems;
+        OutlineView.ItemsSource = _outlineItems;
+        OutlineTabButton.Text = _localization["outline"];
+        BookmarksTabButton.Text = _localization["bookmarks"];
+        _thumbnailsOpen = Preferences.Default.Get(ThumbnailsPreferenceKey, false);
         _pageIndex = Math.Max(0, entry.LastPageIndex);
         _fit = Enum.TryParse<PageFit>(Preferences.Default.Get(FitPreferenceKey, string.Empty), out var fit) ? fit : PageFit.WholePage;
 
@@ -144,11 +179,14 @@ public partial class ReaderPage : ContentPage
         SemanticProperties.SetDescription(SearchButton, _localization["search"]);
         SemanticProperties.SetDescription(CloseBookmarksButton, _localization["bookmarks_close"]);
         UpdateBookmarkButton();
+        UpdateThumbnailsButton();
         ArrangeToolbar();
+        ArrangeThumbnails();
 
         // The viewport changes size on rotation or in split screen; the page must follow. Debounced, because a drag
         // fires this for every pixel and each render is a full page rasterisation.
         Viewport.SizeChanged += (_, _) => ScheduleRefit();
+        ReaderArea.SizeChanged += (_, _) => ArrangeThumbnails();
     }
 
     private CancellationTokenSource? _refit;
@@ -230,6 +268,10 @@ public partial class ReaderPage : ContentPage
         }
 
         await ShowPageAsync(_pageIndex, resetView: true);
+
+        // Only once the page is on screen: neither the contents nor the thumbnails hold it up.
+        _ = LoadOutlineAsync();
+        ApplyThumbnails();
     }
 
     /// <summary>
@@ -246,7 +288,9 @@ public partial class ReaderPage : ContentPage
         {
             try
             {
-                return await _renderer.OpenAsync(path, password);
+                var document = await _renderer.OpenAsync(path, password);
+                _openPassword = password;
+                return document;
             }
             catch (PdfOpenException ex) when (ex.Failure is PdfOpenFailure.PasswordProtected or PdfOpenFailure.WrongPassword)
             {
@@ -286,6 +330,10 @@ public partial class ReaderPage : ContentPage
         CancelSettleRender();
         SetImmersive(false);
 
+        _outlineCancellation?.Cancel();
+        _openPassword = null;
+        HideThumbnails();
+
         // The reader never pushes another page, so leaving means the document is no longer needed.
         _document?.Dispose();
         _document = null;
@@ -313,6 +361,8 @@ public partial class ReaderPage : ContentPage
         var busy = new CancellationTokenSource();
         if (!silent)
             _ = ShowBusyAfterDelayAsync(busy.Token);
+
+        var priority = _pageRender.Begin();
 
         try
         {
@@ -379,6 +429,7 @@ public partial class ReaderPage : ContentPage
 
             ApplyTransform();
             UpdateToolbar();
+            MarkCurrentThumbnail();
             ScheduleSettleRender(); // the zoom may have moved while this one was being drawn
 
             await _library.TouchAsync(_entry, _pageIndex);
@@ -390,6 +441,7 @@ public partial class ReaderPage : ContentPage
         }
         finally
         {
+            priority.Dispose();
             busy.Cancel();
             busy.Dispose();
             SetBusy(false);
@@ -556,7 +608,8 @@ public partial class ReaderPage : ContentPage
     /// <summary>One row when there is room for it, two on a phone held upright, and only the navigation when immersive.</summary>
     private void ArrangeToolbar()
     {
-        var singleRow = Viewport.Width >= SingleRowToolbarWidth;
+        // The toolbar spans the reading area, also when the thumbnails take part of it from the page.
+        var singleRow = (ReaderArea.Width > 0 ? ReaderArea.Width : Viewport.Width) >= SingleRowToolbarWidth;
 
         Grid.SetColumnSpan(NavigationTools, singleRow ? 1 : 2);
         NavigationTools.HorizontalOptions = singleRow && !_immersive ? LayoutOptions.Start : LayoutOptions.Fill;
@@ -566,6 +619,7 @@ public partial class ReaderPage : ContentPage
         Grid.SetColumnSpan(ZoomTools, singleRow ? 1 : 2);
 
         ZoomTools.IsVisible = !_immersive;
+        ThumbnailsButton.IsVisible = !_immersive;
         ExitImmersiveButton.IsVisible = _immersive;
         ToolbarCard.HorizontalOptions = _immersive ? LayoutOptions.Center : LayoutOptions.Fill;
     }
@@ -587,6 +641,7 @@ public partial class ReaderPage : ContentPage
         NavigationPage.SetHasNavigationBar(this, !on);
         AppPlatform.SetFullScreen(on);
         ArrangeToolbar();
+        ApplyThumbnails(); // the page takes the whole screen: the column waits until it is left
     }
 
     private async void OnFitTapped(object? sender, EventArgs e)
@@ -822,6 +877,12 @@ public partial class ReaderPage : ContentPage
             OnCloseSearchClicked(this, EventArgs.Empty);
             return true;
         }
+        if (ThumbnailsPanel.IsVisible && !ThumbnailsBeside)
+        {
+            // Over the page (a phone held upright) the column is like a side menu: back closes it.
+            SetThumbnailsOpen(false);
+            return true;
+        }
         if (_immersive)
         {
             SetImmersive(false);
@@ -1024,6 +1085,7 @@ public partial class ReaderPage : ContentPage
             return;
 
         RefreshBookmarkList();
+        ShowPanelTab(_outlineTabChosen ?? true);
         BookmarksPanel.IsVisible = true;
     }
 
@@ -1100,6 +1162,229 @@ public partial class ReaderPage : ContentPage
             UpdateBookmarkButton();
             RefreshBookmarkList();
         }
+    }
+
+    // ----- Contents (the document's own outline) -----
+
+    private bool HasOutline => _outlineItems.Count > 0;
+
+    /// <summary>
+    /// Reads the document's outline in the background with the password it was opened with. If
+    /// there is none, or it cannot be read, the panel stays as it was: bookmarks only, no warning.
+    /// </summary>
+    private async Task LoadOutlineAsync()
+    {
+        if (_document is null)
+            return;
+
+        _outlineCancellation?.Cancel();
+        var cancellation = _outlineCancellation = new CancellationTokenSource();
+        var password = _openPassword;
+        _openPassword = null;
+        var pageCount = _document.PageCount;
+
+        IReadOnlyList<PdfOutlineNode> nodes;
+        try
+        {
+            nodes = await _outlineReader.ReadAsync(_library.GetFilePath(_entry), password, cancellation.Token);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation(ex, "No outline for {Document}.", _entry.DisplayName);
+            return;
+        }
+
+        var rows = OutlineRules.Flatten(nodes, pageCount, _localization);
+        await AppPlatform.RunOnMainThreadAsync(() =>
+        {
+            if (!cancellation.IsCancellationRequested && _document is not null)
+                ShowOutline(rows);
+            return Task.CompletedTask;
+        });
+    }
+
+    private void ShowOutline(List<OutlineListItem> rows)
+    {
+        _outlineItems.Clear();
+        foreach (var row in rows)
+            _outlineItems.Add(row);
+
+        BookmarksToolbarItem.Text = _localization[HasOutline ? "contents_and_bookmarks" : "bookmarks"];
+
+        // Open already (the user was quicker than the outline): the tabs appear, on the list they were looking at.
+        if (BookmarksPanel.IsVisible)
+            ShowPanelTab(OutlineView.IsVisible);
+    }
+
+    /// <summary>
+    /// With an outline the panel has two tabs, contents and bookmarks; without one it is the
+    /// bookmark list with its title, as it always was.
+    /// </summary>
+    private void ShowPanelTab(bool outline)
+    {
+        var tabs = HasOutline;
+        outline &= tabs;
+
+        PanelTabs.IsVisible = tabs;
+        BookmarksTitleIcon.IsVisible = !tabs;
+        BookmarksTitleLabel.IsVisible = !tabs;
+
+        OutlineView.IsVisible = outline;
+        BookmarksView.IsVisible = !outline;
+        OutlineTabMark.IsVisible = outline;
+        BookmarksTabMark.IsVisible = !outline;
+        OutlineTabButton.Opacity = outline ? 1 : 0.6;
+        BookmarksTabButton.Opacity = outline ? 0.6 : 1;
+    }
+
+    private void OnOutlineTabClicked(object? sender, EventArgs e)
+    {
+        _outlineTabChosen = true;
+        ShowPanelTab(true);
+    }
+
+    private void OnBookmarksTabClicked(object? sender, EventArgs e)
+    {
+        _outlineTabChosen = false;
+        ShowPanelTab(false);
+    }
+
+    private async void OnOutlineTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not BindableObject { BindingContext: OutlineListItem { PageIndex: { } page } } || _document is null)
+            return; // A heading that only groups others leads nowhere.
+
+        CloseBookmarks();
+        await ShowPageAsync(Math.Clamp(page, 0, _document.PageCount - 1), resetView: true);
+    }
+
+    // ----- Thumbnails -----
+
+    private bool ThumbnailsBeside => ReaderAreaWidth() >= ThumbnailsBesideWidth;
+
+    private double ReaderAreaWidth()
+    {
+        if (ReaderArea.Width > 0)
+            return ReaderArea.Width;
+
+        var display = AppPlatform.DeviceDisplay.MainDisplayInfo;
+        return display.Width > 0 && display.Density > 0 ? display.Width / display.Density : FallbackWidthDips;
+    }
+
+    private void OnThumbnailsClicked(object? sender, EventArgs e) => SetThumbnailsOpen(!_thumbnailsOpen);
+
+    private void SetThumbnailsOpen(bool open)
+    {
+        _thumbnailsOpen = open;
+        Preferences.Default.Set(ThumbnailsPreferenceKey, open);
+        ApplyThumbnails();
+    }
+
+    /// <summary>
+    /// Shows the column when the user wants it and there is a page to read (not in immersive
+    /// reading), and hides it otherwise, dropping its pictures.
+    /// </summary>
+    private void ApplyThumbnails()
+    {
+        UpdateThumbnailsButton();
+
+        var show = _thumbnailsOpen && !_immersive && _document is not null;
+        if (show == ThumbnailsPanel.IsVisible)
+            return;
+
+        if (!show)
+        {
+            HideThumbnails();
+            return;
+        }
+
+        var document = _document!;
+        if (_thumbnailItems.Count != document.PageCount)
+        {
+            _thumbnailItems = Enumerable.Range(0, document.PageCount)
+                .Select(page => new ThumbnailItem(page, OutlineRules.PageText(page), _localization.Format("thumbnail_page", page + 1)))
+                .ToList();
+            ThumbnailsView.ItemsSource = _thumbnailItems;
+            _highlightedThumbnail = -1;
+        }
+
+        ArrangeThumbnails();
+        ThumbnailsPanel.IsVisible = true;
+
+        ThumbnailLoader? loader = null;
+        loader = new ThumbnailLoader(
+            document.PageCount,
+            page => document.RenderPageAsync(page, ThumbnailLoader.RenderWidthPixels),
+            token => _pageRender.WaitIdleAsync(token),
+            (page, png) => AppPlatform.BeginInvokeOnMainThread(() => OnThumbnailChanged(loader!, page, png)));
+        _thumbnails = loader;
+
+        MarkCurrentThumbnail();
+        // Until the list says what is in view, the pages around the one being read.
+        loader.Show(_pageIndex - 3, _pageIndex + 3);
+    }
+
+    /// <summary>Hides the column, stops drawing and lets go of every picture.</summary>
+    private void HideThumbnails()
+    {
+        ThumbnailsPanel.IsVisible = false;
+        _thumbnails?.Dispose();
+        _thumbnails = null;
+
+        foreach (var item in _thumbnailItems)
+        {
+            item.Image = null;
+            item.IsCurrent = false;
+        }
+        _highlightedThumbnail = -1;
+    }
+
+    private void UpdateThumbnailsButton() =>
+        SemanticProperties.SetDescription(ThumbnailsButton, _localization[_thumbnailsOpen ? "thumbnails_hide" : "thumbnails_show"]);
+
+    /// <summary>Beside the page when there is room for both; over it, without narrowing it, when there is not.</summary>
+    private void ArrangeThumbnails()
+    {
+        var beside = ThumbnailsBeside;
+        foreach (var view in new View[] { Viewport, BusyPanel })
+        {
+            Grid.SetColumn(view, beside ? 1 : 0);
+            Grid.SetColumnSpan(view, beside ? 1 : 2);
+        }
+    }
+
+    private void OnThumbnailChanged(ThumbnailLoader loader, int page, byte[]? png)
+    {
+        // A picture from a column that has since been closed, or from another document, is thrown away.
+        if (!ReferenceEquals(loader, _thumbnails) || page < 0 || page >= _thumbnailItems.Count)
+            return;
+
+        _thumbnailItems[page].Image = png is null ? null : ImageSource.FromStream(() => new MemoryStream(png));
+    }
+
+    private void OnThumbnailsScrolled(object? sender, ItemsViewScrolledEventArgs e) =>
+        _thumbnails?.Show(e.FirstVisibleItemIndex, e.LastVisibleItemIndex);
+
+    /// <summary>Highlights the page on screen and, when it is another page, scrolls the column to it.</summary>
+    private void MarkCurrentThumbnail()
+    {
+        if (!ThumbnailsPanel.IsVisible || _pageIndex >= _thumbnailItems.Count || _highlightedThumbnail == _pageIndex)
+            return;
+
+        if (_highlightedThumbnail >= 0 && _highlightedThumbnail < _thumbnailItems.Count)
+            _thumbnailItems[_highlightedThumbnail].IsCurrent = false;
+
+        _highlightedThumbnail = _pageIndex;
+        _thumbnailItems[_pageIndex].IsCurrent = true;
+        ThumbnailsView.ScrollTo(_pageIndex, position: ScrollToPosition.MakeVisible, animate: false);
+    }
+
+    private async void OnThumbnailTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not BindableObject { BindingContext: ThumbnailItem item } || _document is null || item.PageIndex == _pageIndex)
+            return;
+
+        await ShowPageAsync(Math.Clamp(item.PageIndex, 0, _document.PageCount - 1), resetView: true);
     }
 
     private string DescribeFailure(PdfOpenFailure failure) => failure switch

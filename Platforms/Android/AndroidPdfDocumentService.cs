@@ -10,8 +10,9 @@ namespace PDFReader.Platforms.Android;
 
 /// <summary>
 /// Renders PDF pages with android.graphics.pdf.PdfRenderer, the renderer built into the
-/// platform since API 21. It keeps the app free of third-party PDF dependencies, which is
-/// what allows PDF Reader to ship under the MIT license with no further obligations.
+/// platform since API 21, so drawing pages needs no third-party PDF library. The only one in the
+/// app, PdfPig (Apache-2.0, see THIRD-PARTY-NOTICES.md), reads the document's outline, which this
+/// renderer does not expose (Services/PdfPigOutlineReader.cs).
 ///
 /// Decrypting protected documents and searching text are platform features of Android 15
 /// (API 35). Below that the renderer offers no way to do either, so both degrade instead of

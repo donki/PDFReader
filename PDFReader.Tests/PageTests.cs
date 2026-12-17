@@ -864,6 +864,19 @@ public sealed class AppStartupTests : IDisposable
     }
 
     [Fact]
+    public void App_RecreatedWindow_GetsANewLibrary_AndTheOldOneStopsListening()
+    {
+        var first = (LibraryPage)((NavigationPage)((Window)((IApplication)_h.App).CreateWindow(null)).Page!).RootPage;
+        var second = (LibraryPage)((NavigationPage)((Window)((IApplication)_h.App).CreateWindow(null)).Page!).RootPage;
+
+        Assert.NotSame(first, second);
+        var handlers = typeof(PendingDocumentQueue).GetField("DocumentQueued",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_h.Queue) as Delegate;
+        Assert.DoesNotContain(handlers!.GetInvocationList(), d => ReferenceEquals(d.Target, first));
+        Assert.Contains(handlers.GetInvocationList(), d => ReferenceEquals(d.Target, second));
+    }
+
+    [Fact]
     public void MauiProgram_RegistersTheServices()
     {
         var app = MauiProgram.CreateMauiApp();

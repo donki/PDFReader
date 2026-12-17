@@ -68,12 +68,75 @@
             </Grid>
         </Border>
 
+        <!-- Zona de lectura: la columna de miniaturas a la izquierda y la pagina en el resto. En
+             pantallas estrechas (movil en vertical) la columna va encima de la pagina, que no
+             cambia de ancho; lo decide ArrangeThumbnails. -->
+        <Grid Grid.Row="1"
+              x:Name="ReaderArea"
+              ColumnDefinitions="Auto,*">
+
+        <!-- Miniaturas: lista virtualizada; cada miniatura se dibuja pequeña y bajo demanda
+             (ThumbnailLoader) y la de la pagina actual va resaltada. -->
+        <Border Grid.Column="0"
+                x:Name="ThumbnailsPanel"
+                IsVisible="False"
+                ZIndex="1"
+                WidthRequest="124"
+                HorizontalOptions="Start"
+                Style="{StaticResource Card}"
+                Margin="8,8,0,4"
+                Padding="0">
+            <CollectionView x:Name="ThumbnailsView"
+                            SelectionMode="None"
+                            ItemSizingStrategy="MeasureFirstItem"
+                            Scrolled="OnThumbnailsScrolled">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ThumbnailItem">
+                        <VerticalStackLayout Padding="8,6"
+                                             Spacing="4"
+                                             SemanticProperties.Description="{Binding Description}">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnThumbnailTapped" />
+                            </VerticalStackLayout.GestureRecognizers>
+
+                            <Border StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource PdfBorderLight}, Dark={StaticResource PdfBorderDark}}"
+                                    BackgroundColor="{StaticResource White}"
+                                    StrokeShape="RoundRectangle 4"
+                                    WidthRequest="96"
+                                    HeightRequest="128"
+                                    Padding="0">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsCurrent}" Value="True">
+                                        <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                        <Setter Property="StrokeThickness" Value="3" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Image Source="{Binding Image}" Aspect="AspectFit" />
+                            </Border>
+
+                            <Label Text="{Binding PageText}"
+                                   Style="{StaticResource SecondaryText}"
+                                   FontSize="12"
+                                   HorizontalTextAlignment="Center">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsCurrent}" Value="True">
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Border>
+
         <!--
             Lienzo de la pagina. Sin ScrollView a proposito: en Android un ScrollView se traga el
             multitouch y el PinchGestureRecognizer de dentro no llega a dispararse nunca
             (dotnet/maui#5614, #5612). El desplazamiento se hace con un PanGestureRecognizer.
         -->
-        <Grid Grid.Row="1"
+        <Grid Grid.Column="1"
               x:Name="Viewport"
               Padding="8"
               IsClippedToBounds="True">
@@ -101,7 +164,7 @@
         </Grid>
 
         <!-- Indicador de carga -->
-        <VerticalStackLayout Grid.Row="1"
+        <VerticalStackLayout Grid.Column="1"
                              x:Name="BusyPanel"
                              IsVisible="False"
                              VerticalOptions="Center"
@@ -114,6 +177,7 @@
                    Style="{StaticResource SecondaryText}"
                    HorizontalOptions="Center" />
         </VerticalStackLayout>
+        </Grid>
 
         <!-- Barra de herramientas: en una fila si hay ancho (tableta, apaisado) y en dos si no; lo
              decide ArrangeToolbar. En lectura inmersiva solo queda el grupo de navegacion. -->
@@ -125,15 +189,22 @@
                   ColumnDefinitions="*,Auto"
                   Padding="6,4">
 
+                <!-- Las miniaturas van en la fila de la navegacion, a la izquierda como su columna: es la
+                     unica fila con sitio libre en un movil de 360 dp en vertical. -->
                 <Grid x:Name="NavigationTools"
-                      ColumnDefinitions="Auto,*,Auto,Auto"
+                      ColumnDefinitions="Auto,Auto,*,Auto,Auto"
                       ColumnSpacing="2">
                     <Button Grid.Column="0"
+                            x:Name="ThumbnailsButton"
+                            ImageSource="{AppThemeBinding Light=ic_thumbnails.png, Dark=ic_thumbnails_dark.png}"
+                            Style="{StaticResource ReaderToolButton}"
+                            Clicked="OnThumbnailsClicked" />
+                    <Button Grid.Column="1"
                             x:Name="PreviousButton"
                             ImageSource="{AppThemeBinding Light=ic_chevron_left.png, Dark=ic_chevron_left_dark.png}"
                             Style="{StaticResource ReaderToolButton}"
                             Clicked="OnPreviousClicked" />
-                    <Label Grid.Column="1"
+                    <Label Grid.Column="2"
                            x:Name="PageLabel"
                            Style="{StaticResource BodyText}"
                            FontSize="13"
@@ -145,12 +216,12 @@
                             <TapGestureRecognizer Tapped="OnGoToPageTapped" />
                         </Label.GestureRecognizers>
                     </Label>
-                    <Button Grid.Column="2"
+                    <Button Grid.Column="3"
                             x:Name="NextButton"
                             ImageSource="{AppThemeBinding Light=ic_chevron_right.png, Dark=ic_chevron_right_dark.png}"
                             Style="{StaticResource ReaderToolButton}"
                             Clicked="OnNextClicked" />
-                    <Button Grid.Column="3"
+                    <Button Grid.Column="4"
                             x:Name="ExitImmersiveButton"
                             ImageSource="{AppThemeBinding Light=ic_fullscreen_exit.png, Dark=ic_fullscreen_exit_dark.png}"
                             Style="{StaticResource ReaderToolButton}"
@@ -226,6 +297,7 @@
 
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="8,0,0,0">
                         <Image Grid.Column="0"
+                               x:Name="BookmarksTitleIcon"
                                Source="{AppThemeBinding Light=ic_bookmarks.png, Dark=ic_bookmarks_dark.png}"
                                WidthRequest="24"
                                HeightRequest="24"
@@ -234,12 +306,88 @@
                                x:Name="BookmarksTitleLabel"
                                Style="{StaticResource CardTitle}"
                                VerticalTextAlignment="Center" />
+
+                        <!-- Si el documento trae indice, el titulo deja sitio a dos pestañas: Indice y
+                             Marcadores, con su icono y su nombre (dos listas distintas: el icono solo
+                             no basta para saber cual es cual). La elegida va subrayada. -->
+                        <Grid Grid.Column="0" Grid.ColumnSpan="2"
+                              x:Name="PanelTabs"
+                              IsVisible="False"
+                              ColumnDefinitions="*,*"
+                              RowDefinitions="*,Auto"
+                              ColumnSpacing="4"
+                              Margin="-8,0,0,0">
+                            <Button Grid.Column="0"
+                                    x:Name="OutlineTabButton"
+                                    ImageSource="{AppThemeBinding Light=ic_outline.png, Dark=ic_outline_dark.png}"
+                                    ContentLayout="Left,8"
+                                    Style="{StaticResource PanelTabButton}"
+                                    Clicked="OnOutlineTabClicked" />
+                            <BoxView Grid.Column="0" Grid.Row="1"
+                                     x:Name="OutlineTabMark"
+                                     HeightRequest="3"
+                                     Color="{StaticResource Primary}" />
+                            <Button Grid.Column="1"
+                                    x:Name="BookmarksTabButton"
+                                    ImageSource="{AppThemeBinding Light=ic_bookmarks.png, Dark=ic_bookmarks_dark.png}"
+                                    ContentLayout="Left,8"
+                                    Style="{StaticResource PanelTabButton}"
+                                    Clicked="OnBookmarksTabClicked" />
+                            <BoxView Grid.Column="1" Grid.Row="1"
+                                     x:Name="BookmarksTabMark"
+                                     HeightRequest="3"
+                                     Color="{StaticResource Primary}" />
+                        </Grid>
+
                         <Button Grid.Column="2"
                                 x:Name="CloseBookmarksButton"
                                 ImageSource="{AppThemeBinding Light=ic_close.png, Dark=ic_close_dark.png}"
                                 Style="{StaticResource ReaderToolButton}"
                                 Clicked="OnCloseBookmarksClicked" />
                     </Grid>
+
+                    <!-- Indice del documento: cada entrada sangrada segun su nivel y con su pagina a la
+                         derecha. Las que no llevan a ninguna pagina solo agrupan a las de debajo. -->
+                    <CollectionView Grid.Row="1"
+                                    x:Name="OutlineView"
+                                    IsVisible="False"
+                                    SelectionMode="None">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="models:OutlineListItem">
+                                <Grid ColumnDefinitions="*,Auto"
+                                      ColumnSpacing="10"
+                                      Padding="8,4,12,4"
+                                      MinimumHeightRequest="48">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OnOutlineTapped" />
+                                    </Grid.GestureRecognizers>
+
+                                    <Label Grid.Column="0"
+                                           Text="{Binding Title}"
+                                           Margin="{Binding Indent}"
+                                           Style="{StaticResource BodyText}"
+                                           LineBreakMode="TailTruncation"
+                                           MaxLines="2"
+                                           VerticalTextAlignment="Center">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsTopLevel}" Value="True">
+                                                <Setter Property="FontAttributes" Value="Bold" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding HasPage}" Value="False">
+                                                <Setter Property="TextColor"
+                                                        Value="{AppThemeBinding Light={StaticResource PdfTextSecondaryLight}, Dark={StaticResource PdfTextSecondaryDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                    <Label Grid.Column="1"
+                                           Text="{Binding PageText}"
+                                           Style="{StaticResource SecondaryText}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
 
                     <CollectionView Grid.Row="1"
                                     x:Name="BookmarksView"

@@ -135,6 +135,14 @@ public class LocalizationService : ILocalizationService
         ["bookmarks_close"] = "Cerrar los marcadores",
         ["error_bookmarks"] = "No se han podido guardar los marcadores. Comprueba que queda espacio libre en el dispositivo y vuelve a intentarlo.",
 
+        // Índice del documento y miniaturas
+        ["outline"] = "Índice",
+        ["outline_untitled"] = "(Sin título)",
+        ["contents_and_bookmarks"] = "Índice y marcadores",
+        ["thumbnails_show"] = "Mostrar las miniaturas",
+        ["thumbnails_hide"] = "Ocultar las miniaturas",
+        ["thumbnail_page"] = "Ir a la página {0}",
+
         // Contraseña
         ["password_title"] = "PDF protegido",
         ["password_message"] = "Introduce la contraseña de «{0}».",
@@ -179,7 +187,7 @@ public class LocalizationService : ILocalizationService
         ["privacy_title"] = "Privacidad",
         ["privacy_text"] = "Esta aplicación no recopila tus datos personales ni los envía a los desarrolladores. La información se procesa en tu dispositivo para la función propia de la app.",
         ["license_title"] = "Licencia",
-        ["license_text"] = "Esta aplicación es software libre distribuido bajo licencia MIT.",
+        ["license_text"] = "Esta aplicación es software libre distribuido bajo licencia MIT. Lee el índice de los documentos con PdfPig (licencia Apache 2.0).",
         ["license_copyright"] = "MIT License · Copyright © 2026 Socratic",
         ["legal_title"] = "Aviso Legal",
         ["legal_text_1"] = "Este software se proporciona «tal cual», sin garantías de ningún tipo. El usuario es responsable del uso adecuado de la aplicación y del cumplimiento de las leyes locales.",
@@ -261,6 +269,14 @@ public class LocalizationService : ILocalizationService
         ["bookmarks_close"] = "Close bookmarks",
         ["error_bookmarks"] = "The bookmarks could not be saved. Check that there is free space on the device and try again.",
 
+        // Document outline and thumbnails
+        ["outline"] = "Contents",
+        ["outline_untitled"] = "(Untitled)",
+        ["contents_and_bookmarks"] = "Contents and bookmarks",
+        ["thumbnails_show"] = "Show thumbnails",
+        ["thumbnails_hide"] = "Hide thumbnails",
+        ["thumbnail_page"] = "Go to page {0}",
+
         // Password
         ["password_title"] = "Protected PDF",
         ["password_message"] = "Enter the password for \"{0}\".",
@@ -305,7 +321,7 @@ public class LocalizationService : ILocalizationService
         ["privacy_title"] = "Privacy",
         ["privacy_text"] = "This app does not collect your personal data or send it to the developers. Information is processed on your device for the app's own purpose.",
         ["license_title"] = "License",
-        ["license_text"] = "This app is free software distributed under the MIT license.",
+        ["license_text"] = "This app is free software distributed under the MIT license. It reads the contents of documents with PdfPig (Apache 2.0 license).",
         ["license_copyright"] = "MIT License · Copyright © 2026 Socratic",
         ["legal_title"] = "Legal Notice",
         ["legal_text_1"] = "This software is provided 'as is', without warranty of any kind. The user is responsible for proper use of the app and compliance with local laws.",

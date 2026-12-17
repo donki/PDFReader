@@ -18,8 +18,8 @@
     <ApplicationId>com.socratic.pdfreader</ApplicationId>
 
     <!-- Versions (constitucion seccion 6) -->
-    <ApplicationDisplayVersion>2026.12.17.00</ApplicationDisplayVersion>
-    <ApplicationVersion>2026121700</ApplicationVersion>
+    <ApplicationDisplayVersion>2026.12.17.02</ApplicationDisplayVersion>
+    <ApplicationVersion>2026121702</ApplicationVersion>
 
     <!-- Accept Android SDK Licenses -->
     <AcceptAndroidSDKLicenses>true</AcceptAndroidSDKLicenses>
@@ -85,6 +85,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+    <!-- Solo para leer el indice de los documentos (PdfRenderer no lo da). Apache-2.0, .NET puro:
+         ver THIRD-PARTY-NOTICES.md. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 
   <!-- Ficheros compartidos por las 7 apps (una sola fuente de verdad). Se perdieron en el

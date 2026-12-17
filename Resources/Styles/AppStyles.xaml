@@ -134,4 +134,18 @@
         </Setter>
     </Style>
 
+    <!-- Pestaña de un panel (Indice / Marcadores): icono y nombre sobre la tarjeta. La elegida la
+         marca la raya de debajo; la otra queda atenuada. -->
+    <Style x:Key="PanelTabButton" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="TextColor"
+                Value="{AppThemeBinding Light={StaticResource PdfTextPrimaryLight}, Dark={StaticResource PdfTextPrimaryDark}}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="MinimumHeightRequest" Value="48" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+    </Style>
+
 </ResourceDictionary>
