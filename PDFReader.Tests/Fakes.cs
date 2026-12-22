@@ -260,6 +260,9 @@ public sealed class AppHarness : IDisposable
 
     public string UpdateManifest { get; set; } = "{}";
 
+    /// <summary>Reloj de los gestos (AppPlatform.Milliseconds): quieto salvo que la prueba lo mueva.</summary>
+    public long Clock { get; set; }
+
     public AppHarness(string language = "en")
     {
         FileSystem.AppDataDirectory = Temp.Path;
@@ -290,6 +293,7 @@ public sealed class AppHarness : IDisposable
         AppPlatform.RunOnMainThreadAsync = action => action();
         AppPlatform.MoveTaskToBack = () => { MovedToBack++; return MoveToBackResult; };
         AppPlatform.ReturnToCaller = () => { ReturnedToCaller++; return ReturnToCallerResult; };
+        AppPlatform.Milliseconds = () => Clock;
         AppPlatform.StartEmailChooser = (to, subject, body, title) =>
         {
             if (ChooserResult is null) return false;
@@ -371,6 +375,7 @@ public static class AppPlatformDefaults
     public static Func<bool> MoveTaskToBack { get; private set; } = null!;
     public static Func<bool> ReturnToCaller { get; private set; } = null!;
     public static Func<string, string, string, string, bool> StartEmailChooser { get; private set; } = null!;
+    public static Func<long> Milliseconds { get; private set; } = null!;
 
     [ModuleInitializer]
     internal static void Capture()
@@ -388,6 +393,7 @@ public static class AppPlatformDefaults
         MoveTaskToBack = AppPlatform.MoveTaskToBack;
         ReturnToCaller = AppPlatform.ReturnToCaller;
         StartEmailChooser = AppPlatform.StartEmailChooser;
+        Milliseconds = AppPlatform.Milliseconds;
     }
 
     public static void Restore()
@@ -405,6 +411,7 @@ public static class AppPlatformDefaults
         AppPlatform.MoveTaskToBack = MoveTaskToBack;
         AppPlatform.ReturnToCaller = ReturnToCaller;
         AppPlatform.StartEmailChooser = StartEmailChooser;
+        AppPlatform.Milliseconds = Milliseconds;
     }
 }
 

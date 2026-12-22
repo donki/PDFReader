@@ -13,6 +13,8 @@ documentos siempre en el dispositivo.
 ### 📖 Lectura
 - **Apertura de PDF** desde el selector del sistema o desde cualquier app con "Abrir con"
 - **Navegación por páginas** con botones e **ir a página** concreta
+- **Pasar página desplazando**: al final de una página, un golpe rápido hacia arriba lleva a la
+  siguiente; al principio, uno hacia abajo, a la anterior (por su final). Un arrastre lento solo desplaza
 - **Zoom** con gestos de pellizco y con botones, con el porcentaje a la vista
 - **Ajuste de la página**: completa, al ancho o a tamaño real
 - **Lectura inmersiva** a pantalla completa, solo con la navegación
@@ -54,7 +56,7 @@ página que se está leyendo; se guardan como mucho 60 y se sueltan al cerrar la
 
 ## 🧪 Pruebas
 
-314 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
+334 pruebas automatizadas (xUnit), sin dispositivo ni red. Además de la lógica (biblioteca sobre una
 carpeta temporal, idiomas, geometría de página, cajas de resaltado, textos de la lista, cola y copia
 de los PDF que llegan de otras apps, comprobación de versión), cubren lo que antes vivía dentro del
 código de Android: cómo se abre un documento y se traducen los errores de `PdfRenderer`
@@ -63,13 +65,14 @@ código de Android: cómo se abre un documento y se traducen los errores de `Pdf
 (`Services/IncomingIntent.cs`). Y recorren las pantallas con su XAML real compilado para `net10.0`
 con Microsoft.Maui.Controls: biblioteca (abrir, importar, contraseña, PDF no válidos, borrar,
 documentos recibidos, atrás, lista o borrado que fallan), lector (página guardada, pasar página,
-zoom, pellizco, arrastre, ir a página, búsqueda, contraseña mal o cancelada, rueda de espera,
+zoom, pellizco, arrastre, pasar página desplazando, ir a página, búsqueda, contraseña mal o cancelada, rueda de espera,
 errores, cambio de tamaño, ajustes de zoom, lectura inmersiva, marcadores, índice, miniaturas), contraseña y Acerca de.
 El índice se prueba además con PDF de verdad que escribe la propia PdfPig en una carpeta temporal. Lo que pediría el dispositivo pasa por
 `Services/AppPlatform.cs` y el renderizado nativo lo sustituyen documentos de mentira.
 
 | Fecha | Pruebas | Cobertura de lo instrumentado | Cobertura sobre toda la app | Tiempo del banco |
 |---|---|---|---|---|
+| 2026-12-22 (2026.12.22.00) | 334 (todas pasan) | 99,7 % (2437 / 2443 líneas) | **93,7 %** (2437 / 2600 líneas ejecutables) | ~54 s (`dotnet test --no-build`) |
 | 2026-12-17 (2026.12.17.02) | 315 (todas pasan) | 99,7 % (2384 / 2390 líneas) | **93,6 %** (2384 / 2547 líneas ejecutables) | ~55 s (`dotnet test --no-build`) |
 | 2026-12-17 | 261 (todas pasan) | 99,6 % (1889 / 1895 líneas) | **92,1 %** (1889 / 2052 líneas ejecutables) | ~46 s (`dotnet test --no-build`) |
 | 2026-12-10 | 228 (todas pasan) | 99,6 % (1724 / 1730 líneas) | **91,4 %** (1724 / 1887 líneas ejecutables) | ~33 s de pruebas |

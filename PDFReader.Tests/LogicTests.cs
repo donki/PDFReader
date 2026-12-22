@@ -37,6 +37,91 @@ public class DocumentSharingTests
     }
 }
 
+public class PageFlickTests
+{
+    /// <summary>Un gesto: empieza con la pagina en <paramref name="place"/> (de 100 posibles) y recorre los puntos (ms, dips).</summary>
+    private static int Gesture(double place, double totalX, params (long Time, double Y)[] moves)
+    {
+        var flick = new PageFlick();
+        flick.Start(place, 100, 1000);
+        foreach (var (time, y) in moves)
+            flick.Move(y, 1000 + time);
+        return flick.End(totalX, moves.Length > 0 ? moves[^1].Y : 0);
+    }
+
+    [Theory]
+    [InlineData(-100, 1)]    // abajo del todo, golpe hacia arriba: la siguiente
+    [InlineData(-99.5, 1)]   // dentro del margen del borde
+    [InlineData(-90, 0)]     // aun no estaba en el borde: solo desplaza
+    [InlineData(100, 0)]     // arriba: hacia arriba no es volver atras
+    public void FastUpwards_TurnsToTheNextPage_OnlyFromTheBottom(double place, int expected) =>
+        Assert.Equal(expected, Gesture(place, 0, (50, -60), (100, -150)));
+
+    [Theory]
+    [InlineData(100, -1)]    // arriba del todo, golpe hacia abajo: la anterior
+    [InlineData(0, 0)]       // a media pagina
+    [InlineData(-100, 0)]    // abajo: hacia abajo no pasa pagina
+    public void FastDownwards_TurnsToThePreviousPage_OnlyFromTheTop(double place, int expected) =>
+        Assert.Equal(expected, Gesture(place, 0, (50, 60), (100, 150)));
+
+    [Fact]
+    public void APageThatFits_IsAtBothEdges()
+    {
+        var flick = new PageFlick();
+        flick.Start(0, 0, 0);
+        flick.Move(-150, 100);
+        Assert.Equal(1, flick.End(0, -150));
+
+        flick.Start(0, 0, 0);
+        flick.Move(150, 100);
+        Assert.Equal(-1, flick.End(0, 150));
+    }
+
+    [Fact]
+    public void ASlowDrag_DoesNotTurn() =>
+        Assert.Equal(0, Gesture(-100, 0, (500, -100), (1000, -200)));   // 0,2 dips/ms
+
+    [Fact]
+    public void WhatCounts_IsTheSpeedWhenLettingGo()
+    {
+        // Lento al principio y rapido al final: pasa.
+        Assert.Equal(1, Gesture(-100, 0, (1000, -30), (1050, -80), (1100, -150)));
+        // Rapido al principio y quieto al soltar: no pasa.
+        Assert.Equal(0, Gesture(-100, 0, (50, -150), (400, -152), (500, -152)));
+    }
+
+    [Theory]
+    [InlineData(0, -30)]     // poco recorrido
+    [InlineData(-200, -150)] // mas horizontal que vertical: eso es el paso de pagina lateral
+    public void ShortOrSideways_DoesNotTurn(double totalX, double totalY) =>
+        Assert.Equal(0, Gesture(-100, totalX, (20, totalY / 2), (40, totalY)));
+
+    [Fact]
+    public void WithoutTimeToMeasure_ThereIsNoSpeed()
+    {
+        var flick = new PageFlick();
+        Assert.Equal(0, flick.Speed());
+
+        flick.Start(-100, 100, 5);
+        flick.Move(-150, 5);   // el mismo instante: no hay velocidad que medir
+        Assert.Equal(0, flick.Speed());
+        Assert.Equal(0, flick.End(0, -150));
+    }
+
+    [Fact]
+    public void Speed_IsSignedAndMeasuredOverTheLastWindow()
+    {
+        var flick = new PageFlick();
+        flick.Start(0, 100, 0);
+        flick.Move(-10, 100);
+        flick.Move(-20, 200);
+        flick.Move(-120, 300);
+
+        // Desde la ultima muestra anterior a la ventana (200 ms, -20) hasta la de soltar.
+        Assert.Equal(-1.0, flick.Speed(), 6);
+    }
+}
+
 public class PdfPageMathTests
 {
     [Theory]

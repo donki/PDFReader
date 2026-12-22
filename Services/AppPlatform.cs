@@ -62,6 +62,9 @@ public static class AppPlatform
         return Task.CompletedTask;
     };
 
+    /// <summary>Milisegundos de un reloj que solo avanza (velocidad de los gestos). Las pruebas lo mueven a mano.</summary>
+    public static Func<long> Milliseconds { get; set; } = () => Environment.TickCount64;
+
     /// <summary>Ejecuta en el hilo principal sin esperar.</summary>
     public static Action<Action> BeginInvokeOnMainThread { get; set; } = MainThread.BeginInvokeOnMainThread;
 

@@ -86,6 +86,9 @@ public partial class ReaderPage : ContentPage
     private double _panLastTotalX;
     private double _panLastTotalY;
 
+    /// <summary>Golpe vertical rapido con la pagina ya en su borde: pasa a la siguiente o a la anterior.</summary>
+    private readonly PageFlick _flick = new();
+
     // Front layer shows the current page; the next render lands on the back layer and is then
     // brought forward over it, so the page never blanks out between the two.
     private Image _frontLayer = null!;
@@ -344,7 +347,8 @@ public partial class ReaderPage : ContentPage
     /// True for the sharpening pass after a zoom: the scaled page is already on screen and readable,
     /// so covering it with a spinner would be a worse experience than the momentary softness.
     /// </param>
-    private async Task ShowPageAsync(int pageIndex, bool resetView = false, bool silent = false)
+    /// <param name="atItsEnd">With <paramref name="resetView"/>, the pan starts from the bottom instead.</param>
+    private async Task ShowPageAsync(int pageIndex, bool resetView = false, bool silent = false, bool atItsEnd = false)
     {
         if (_document is null)
             return;
@@ -422,7 +426,12 @@ public partial class ReaderPage : ContentPage
             if (!_zoomedByHand)
                 _zoom = CurrentFitZoom(_fit);
 
-            if (resetView)
+            if (resetView && atItsEnd)
+            {
+                PageContainer.TranslationX = 0;
+                PageContainer.TranslationY = -MaxTranslation().Y;
+            }
+            else if (resetView)
                 PlacePage();
             else
                 PageContainer.TranslationY = place * MaxTranslation().Y;
@@ -683,6 +692,13 @@ public partial class ReaderPage : ContentPage
             await ShowPageAsync(_pageIndex + 1, resetView: true);
     }
 
+    /// <summary>Hacia atras se sigue leyendo de abajo arriba: la anterior se abre por su final.</summary>
+    private async void ShowPreviousFromItsEnd()
+    {
+        if (_pageIndex > 0)
+            await ShowPageAsync(_pageIndex - 1, resetView: true, atItsEnd: true);
+    }
+
     private void OnZoomInClicked(object? sender, EventArgs e) => SetZoom(_zoom * ZoomStep);
 
     private void OnZoomOutClicked(object? sender, EventArgs e) => SetZoom(_zoom / ZoomStep);
@@ -755,12 +771,14 @@ public partial class ReaderPage : ContentPage
                 _panStartY = PageContainer.TranslationY;
                 _panLastTotalX = 0;
                 _panLastTotalY = 0;
+                _flick.Start(PageContainer.TranslationY, MaxTranslation().Y, AppPlatform.Milliseconds());
                 break;
 
             case GestureStatus.Running:
                 // TotalX/TotalY are measured from where the gesture started, not from the last update.
                 _panLastTotalX = e.TotalX;
                 _panLastTotalY = e.TotalY;
+                _flick.Move(e.TotalY, AppPlatform.Milliseconds());
 
                 // Arrastrar mueve la pagina por donde no cabe; por donde cabe, ClampTranslation la deja quieta.
                 PageContainer.TranslationX = _panStartX + e.TotalX;
@@ -784,6 +802,18 @@ public partial class ReaderPage : ContentPage
                         else
                             OnPreviousClicked(sender, e); // arrastre a la derecha -> pagina anterior
                     }
+                }
+
+                // Golpe vertical rapido que empieza con la pagina en su borde (PageFlick): al final de
+                // la pagina, hacia arriba, la siguiente; al principio, hacia abajo, la anterior, por su final.
+                switch (_flick.End(_panLastTotalX, _panLastTotalY))
+                {
+                    case > 0:
+                        OnNextClicked(sender, e);
+                        break;
+                    case < 0:
+                        ShowPreviousFromItsEnd();
+                        break;
                 }
                 _panLastTotalX = 0;
                 _panLastTotalY = 0;

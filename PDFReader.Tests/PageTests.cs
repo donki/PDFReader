@@ -469,6 +469,106 @@ public sealed class ReaderPageTests : IDisposable
         Assert.Equal(expectedPage, _h.Pdf.Document.Rendered[^1].Page);
     }
 
+    /// <summary>Arrastre vertical de <paramref name="totalY"/> dips en <paramref name="ms"/> milisegundos.</summary>
+    private void Drag(ReaderPage reader, double totalY, long ms)
+    {
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Started, 1));
+        _h.Clock += ms / 2;
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Running, 1, 0, totalY / 2));
+        _h.Clock += ms - ms / 2;
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Running, 1, 0, totalY));
+        Ui.Call(reader, "OnPanUpdated", null, new PanUpdatedEventArgs(GestureStatus.Completed, 1));
+        _h.Clock += 1000;
+    }
+
+    /// <summary>Una pagina con zoom, que no cabe a lo alto y se desplaza en vertical.</summary>
+    private async Task<(ReaderPage Reader, Grid Container)> ZoomedAsync(int lastPage = 0)
+    {
+        var (reader, _) = await OpenAsync(pages: 3, lastPage: lastPage);
+        Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 416, 816);
+        Ui.Field<Button>(reader, "ZoomInButton").SendClicked();
+        Ui.Field<Button>(reader, "ZoomInButton").SendClicked();
+        await Task.Delay(400);                            // el afinado del zoom (250 ms despues)
+        await RenderedAsync(reader, () => true);
+        return (reader, Ui.Field<Grid>(reader, "PageContainer"));
+    }
+
+    [Fact]
+    public async Task AtTheEndOfAPage_AFastFlickUp_TurnsToTheNext_FromItsTop()
+    {
+        var (reader, container) = await ZoomedAsync();
+
+        Drag(reader, -5000, 2000);                        // lento hasta el final: solo desplaza
+        var bottom = container.TranslationY;
+        Assert.True(bottom < 0);
+        await Task.Delay(100);
+        Assert.Equal(0, _h.Pdf.Document.Rendered[^1].Page);
+
+        Drag(reader, -150, 100);                          // ya abajo, golpe rapido: la siguiente
+        await RenderedAsync(reader, () => _h.Pdf.Document.Rendered[^1].Page == 1);
+
+        Assert.Equal(-bottom, container.TranslationY, 1.0);   // empieza por arriba, con el mismo zoom
+        Assert.Equal(1, (await _h.Library.GetDocumentsAsync())[0].LastPageIndex);
+    }
+
+    [Fact]
+    public async Task AtTheEndOfAPage_ASlowDrag_StaysOnIt()
+    {
+        var (reader, container) = await ZoomedAsync();
+        Drag(reader, -5000, 2000);
+        var rendered = _h.Pdf.Document.Rendered.Count;
+
+        Drag(reader, -150, 1000);                         // 0,15 dips/ms: no es un golpe
+
+        await Task.Delay(100);
+        Assert.Equal(rendered, _h.Pdf.Document.Rendered.Count);
+        Assert.True(container.TranslationY < 0);
+    }
+
+    [Fact]
+    public async Task AFastFlickThatOnlyReachesTheEnd_DoesNotTurn()
+    {
+        var (reader, container) = await ZoomedAsync();
+        var rendered = _h.Pdf.Document.Rendered.Count;
+
+        Drag(reader, -5000, 100);                         // rapido, pero empezaba a media pagina
+
+        await Task.Delay(100);
+        Assert.Equal(rendered, _h.Pdf.Document.Rendered.Count);
+        Assert.True(container.TranslationY < 0);          // eso si, ha bajado hasta el final
+    }
+
+    [Fact]
+    public async Task AtTheTopOfAPage_AFastFlickDown_GoesBack_ToTheEndOfThePrevious()
+    {
+        var (reader, container) = await ZoomedAsync(lastPage: 1);
+
+        Drag(reader, 5000, 2000);                         // hasta arriba del todo
+        var top = container.TranslationY;
+        Assert.True(top > 0);
+
+        Drag(reader, 150, 100);
+        await RenderedAsync(reader, () => _h.Pdf.Document.Rendered[^1].Page == 0);
+
+        Assert.Equal(-top, container.TranslationY, 1.0);  // por su final, para seguir hacia atras
+        Assert.Equal(0, container.TranslationX, 1.0);
+
+        Drag(reader, -150, 100);                          // empieza abajo: un golpe arriba vuelve
+        await RenderedAsync(reader, () => _h.Pdf.Document.Rendered[^1].Page == 1);
+    }
+
+    [Fact]
+    public async Task OnTheFirstPage_AFlickDown_DoesNothing()
+    {
+        var (reader, _) = await OpenAsync(pages: 3);
+        var rendered = _h.Pdf.Document.Rendered.Count;
+
+        Drag(reader, 150, 100);   // sin zoom la pagina cabe: esta arriba, pero no hay anterior
+
+        await Task.Delay(100);
+        Assert.Equal(rendered, _h.Pdf.Document.Rendered.Count);
+    }
+
     [Fact]
     public async Task GoToPage_AsksAndJumps_OrExplains()
     {

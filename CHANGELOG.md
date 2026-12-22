@@ -6,6 +6,35 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 sigue la sección 6 de la constitución: `ApplicationDisplayVersion` legible por el usuario y
 `ApplicationVersion` entero incremental para Play Store.
 
+## 2026.12.22.00 (2026122200)
+
+### Añadido
+- **Pasar de página desplazando en vertical.** Con la página ya al final, un golpe rápido hacia
+  arriba lleva a la siguiente, que se abre por arriba; con la página al principio, un golpe rápido
+  hacia abajo lleva a la anterior, que se abre por su final para seguir leyendo hacia atrás. Así se
+  lee un documento entero solo desplazando, también con zoom o con la página ajustada al ancho.
+- Para que no cambie sin querer: el gesto tiene que **empezar** con la página ya en su borde (el que
+  solo llega al final se queda en desplazarla), tiene que ser claramente vertical (lo horizontal
+  sigue siendo el paso de página lateral de siempre) y rápido al soltar (más de 600 dips/s en los
+  últimos 100 ms y al menos 40 dips de recorrido). Un arrastre lento no pasa página.
+- La regla vive en `Services/PageFlick.cs`, fuera de la página, y el reloj de los gestos pasa por
+  `AppPlatform.Milliseconds` para poder probarla sin dispositivo.
+- 19 pruebas nuevas, 334 en total (la regla, la velocidad al soltar y el lector de punta a punta:
+  siguiente desde el final, anterior por su final, arrastre lento, golpe que empieza a media página,
+  primera página); la cobertura sobre toda la app sube del 93,6 % al 93,7 % (2437 de 2600 líneas
+  ejecutables).
+
+### Probado en dispositivo
+- En la tableta Samsung (SM-X210, horizontal, ajuste al ancho, con un PDF de 102 páginas) con
+  gestos de adb: arrastres lentos hasta el final se quedan en la página; un golpe rápido desde el
+  final pasa a la siguiente por arriba; uno rápido a media página solo desplaza; uno rápido hacia
+  abajo desde arriba vuelve a la anterior por su final. Queda probarlo a mano con el dedo y en un
+  móvil en vertical. No hay proyecto de pruebas de interfaz (`PDFReader.UITests`) donde sumar la E2E.
+
+*English:* Scrolling now turns pages: at the bottom of a page a quick flick up opens the next one
+from its top, and at the top a quick flick down opens the previous one from its bottom. A slow drag,
+or one that only reaches the edge, just scrolls.
+
 ## 2026.12.17.02 (2026121702)
 
 ### Corregido

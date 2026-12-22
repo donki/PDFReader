@@ -245,7 +245,7 @@ public sealed class ReaderPageCaseTests : IDisposable
         Ui.Call(reader, "OnGoToPageTapped", null, new TappedEventArgs(null));
         Ui.Field<Entry>(reader, "SearchEntry").Text = "x";
         Ui.Call(reader, "OnSearchSubmitted", null, EventArgs.Empty);
-        await Ui.CallAsync(reader, "ShowPageAsync", 0, false, false);
+        await Ui.CallAsync(reader, "ShowPageAsync", 0, false, false, false);
         Ui.Size(Ui.Field<VisualElement>(reader, "Viewport"), 500, 800);   // sin documento: no redibuja
         await Task.Delay(200);
 
@@ -273,7 +273,7 @@ public sealed class ReaderPageCaseTests : IDisposable
         var gate = Ui.Field<SemaphoreSlim>(reader, "_renderGate");
         await gate.WaitAsync();
 
-        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false);
+        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false, false);
 
         Assert.Single(_h.Pdf.Document.Rendered);
         gate.Release();
@@ -452,7 +452,7 @@ public sealed class ReaderPageCaseTests : IDisposable
         _h.Display.MainDisplayInfo = new Microsoft.Maui.Devices.DisplayInfo(0, 0, 0,
             Microsoft.Maui.Devices.DisplayOrientation.Portrait, Microsoft.Maui.Devices.DisplayRotation.Rotation0);
 
-        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false);
+        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false, false);
 
         Assert.Equal(400, _h.Pdf.Document.Rendered[^1].Width);   // 400 dips de ancho util x 1
     }
@@ -481,7 +481,7 @@ public sealed class ReaderPageCaseTests : IDisposable
         AppPlatform.BeginInvokeOnMainThread = posted.Add;
         _h.Pdf.Document.RenderDelay = TimeSpan.FromMilliseconds(300);
 
-        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false);
+        await Ui.CallAsync(reader, "ShowPageAsync", 1, false, false, false);
         Assert.NotEmpty(posted);
         foreach (var action in posted)
             action();
